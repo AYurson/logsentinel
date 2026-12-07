@@ -1,0 +1,136 @@
+# LogSentinel · Linux 安全威胁检测规则（SEC-001 ~ SEC-005）
+# 结构契约见 docs/plan-phase2.md 第 2 节 与 docs/architecture.md 第 4 节
+rules:
+  - id: SEC-001
+    name: SSH 密码暴力破解攻击
+    enabled: true
+    platform: linux
+    risk_domain: security
+    severity: high
+    stage: initial_access
+    type: threshold
+    match:
+      source_type: auth
+      action: auth_failed
+      outcome: failure
+    group_by: ["host", "source_ip"]
+    window_seconds: 300
+    threshold: 5
+    cooldown_seconds: 300
+    description: "来源 IP {{source_ip}} 在 {{window_seconds}} 秒内对主机 {{host}} 发起 {{count}} 次 SSH 登录失败尝试，符合密码暴力破解特征。"
+    remediation:
+      - "立即封禁攻击源 IP {{source_ip}}（iptables / fail2ban），并核查该 IP 近期全部认证记录"
+      - "禁用 SSH 密码登录，强制 PublicKeyAuthentication 并改用密钥认证"
+      - "为 SSH 配置 MaxAuthTries、LoginGraceTime 限速参数并启用双因子认证"
+
+  - id: SEC-002
+    name: 暴力破解后 SSH 登录成功（爆破得手）
+    enabled: true
+    platform: linux
+    risk_domain: security
+    severity: critical
+    stage: initial_access
+    type: sequence
+    precondition_rule_id: SEC-001
+    group_by: ["host", "source_ip"]
+    window_seconds: 600
+    match:
+      source_type: auth
+      action: auth_success
+    description: "来源 IP {{source_ip}} 在此前触发 SSH 爆破告警后 {{window_seconds}} 秒内成功登录主机 {{host}}（账号 {{actor_user}}），极可能已爆破得手并建立初始访问。"
+    remediation:
+      - "立即隔离主机 {{host}} 并强制断开 {{actor_user}} 的活动会话，重置其口令"
+      - "封禁来源 IP {{source_ip}}，回溯该会话登录后的全部命令与文件操作"
+      - "核查 {{actor_user}} 的 authorized_keys 是否被写入攻击者公钥，确认持久化痕迹"
+
+  - id: SEC-003
+    name: sudo 提权执行高危敏感命令
+    enabled: true
+    platform: linux
+    risk_domain: security
+    severity: high
+    stage: privilege_escalation
+    type: single
+    match:
+      source_type: auth
+      action: privilege_escalation
+      resource_target_regex:
+        - "/etc/shadow"
+        - "/etc/sudoers"
+        - "\\bchmod\\s+[0-7]*7"
+        - "\\bchown\\b"
+        - "\\bbash\\b"
+        - "/bin/sh"
+        - "\\bpython3?\\b"
+        - "\\bnc\\s"
+        - "\\bcurl\\b"
+        - "\\bwget\\b"
+        - "\\buseradd\\b"
+        - "\\busermod\\b"
+      exclude_resource_target_regex:
+        - "^/usr/bin/apt([-\\s]|$)"
+        - "^/usr/bin/apt-get(\\s|$)"
+        - "^/usr/sbin/logrotate(\\s|$)"
+        - "^/usr/bin/journalctl(\\s|$)"
+        - "^/usr/bin/tail(\\s|$)"
+        - "^/usr/bin/systemctl(\\s|$)"
+        - "^/usr/bin/dpkg(\\s|$)"
+    description: "用户 {{actor_user}} 在主机 {{host}} 通过 sudo 提权执行高危命令：{{resource_target}}，该命令具备读取凭证、二次提权或下载执行能力。"
+    remediation:
+      - "核实 {{actor_user}} 本次 sudo 操作的授权来源，若属异常登录会话则按入侵事件处置"
+      - "收紧 sudoers 授权粒度（限定命令绝对路径与用户/主机），移除 ALL=(ALL) 通配授权"
+      - "对 {{actor_user}} 账号临时降权或锁定，并审计其登录 IP 与前后命令序列"
+
+  - id: SEC-004
+    name: 反弹 Shell 或无文件下载执行行为
+    enabled: true
+    platform: linux
+    risk_domain: security
+    severity: critical
+    stage: execution
+    type: single
+    match:
+      source_type: ["syslog", "auditd"]
+      action: process_exec
+      resource_target_regex:
+        - "bash\\s+-i"
+        - "\\bnc\\s+-e"
+        - "/dev/tcp/"
+        - "curl.*\\|\\s*(ba)?sh"
+        - "wget.*\\|\\s*(ba)?sh"
+    description: "主机 {{host}} 上进程 {{actor_process}} (PID {{actor_pid}}, 用户 {{actor_user}}) 执行了反弹 Shell / 管道下载执行命令：{{resource_target}}，攻击者可能已获得交互式远程控制通道。"
+    remediation:
+      - "立即 kill 进程 {{actor_process}} (PID {{actor_pid}}) 并阻断其对外的反弹连接目标 IP/端口"
+      - "提取该进程父进程链与完整命令行存证，排查同批次横向移动痕迹"
+      - "对主机 {{host}} 做持久化项全面排查（cron、systemd unit、rc.local、SSH 公钥）"
+
+  - id: SEC-005
+    name: 异常持久化操作（可疑账号变更或恶意定时任务）
+    enabled: true
+    platform: linux
+    risk_domain: security
+    severity: medium
+    stage: persistence
+    type: single
+    match:
+      source_type: ["auth", "syslog"]
+      action: ["account_change", "process_exec"]
+      resource_target_regex:
+        - "/usr/local/bin/media-syncd"
+        - "/tmp/"
+        - "/dev/shm/"
+        - "--daemon"
+        - "\\buseradd\\b"
+        - "\\busermod\\b"
+        - "sudoers"
+      exclude_resource_target_regex:
+        - "^/usr/sbin/logrotate(\\s|$)"
+        - "^/usr/lib/php/sessionclean(\\s|$)"
+        - "^/usr/sbin/fstrim(\\s|$)"
+        - "^backup-run(\\s|$)"
+        - "^run-parts(\\s|$)"
+    description: "检测到异常持久化行为：{{actor_process}} 以 {{action}} 触达可疑目标 {{resource_target}}，符合攻击者植入守护进程、后门账号或恶意定时任务的特征。"
+    remediation:
+      - "审计 crontab（/etc/cron*、用户级 crontab）与 systemd timer，清除非常规定义并留存样本"
+      - "比对 /etc/passwd、/etc/shadow 与 sudoers 变更时间线，回收未授权新增账号"
+      - "定位持久化载荷文件（如 /tmp、/dev/shm 下可执行文件），固化哈希后删除并全盘扫描"

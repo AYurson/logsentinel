@@ -1,0 +1,24 @@
+# LogSentinel · 二期 Android 契约演示规则（ANDR-001）
+# 仅通过 AndroidLogcatParser + 本规则即可走通完整管道，零引擎改动验证 OCP
+rules:
+  - id: ANDR-001
+    name: Android 应用后台静默调用敏感隐私权限
+    enabled: true
+    platform: android
+    risk_domain: privacy
+    severity: high
+    stage: privacy_collection
+    type: single
+    match:
+      source_type: logcat
+      action: permission_use
+      outcome: success
+      metadata_equals:
+        background: true
+      resource_target_regex:
+        - "android\\.permission\\.(CAMERA|READ_CONTACTS|ACCESS_FINE_LOCATION|RECORD_AUDIO|READ_SMS)"
+    description: "应用 {{actor_process}} (uid {{actor_user}}) 在后台状态下成功调用敏感权限 {{resource_target}}，属越权静默采集用户隐私行为。"
+    remediation:
+      - "在系统设置中将 {{actor_process}} 的该权限改为「仅使用期间允许」或直接撤销并强制停止应用"
+      - "核查该应用后台活动记录与网络上传流量，确认隐私数据是否已被回传"
+      - "若为非商店渠道安装，卸载并扫描同设备上的关联包，必要时恢复出厂设置"

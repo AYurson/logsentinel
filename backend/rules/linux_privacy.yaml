@@ -1,0 +1,126 @@
+# LogSentinel · Linux 隐私侵犯检测规则（PRIV-001 ~ PRIV-005）
+# 结构契约见 docs/plan-phase2.md 第 2 节 与 docs/architecture.md 第 4 节
+rules:
+  - id: PRIV-001
+    name: 非授权读取用户 SSH 私钥或浏览器凭证文件
+    enabled: true
+    platform: linux
+    risk_domain: privacy
+    severity: critical
+    stage: privacy_collection
+    type: single
+    match:
+      source_type: auditd
+      action: file_read
+      outcome: success
+      resource_target_glob:
+        - "/home/*/.ssh/id_*"
+        - "/home/*/.mozilla/firefox/*/logins.json"
+        - "/home/*/.config/google-chrome/*/Login Data"
+        - "/etc/ssh/ssh_host_*_key"
+      exclude_actor_process:
+        - "sshd"
+        - "ssh-agent"
+    description: "检测到进程 {{actor_process}} (PID {{actor_pid}}, 用户 {{actor_user}}) 读取高敏凭证文件 {{resource_target}}，属隐私凭据窃取行为。"
+    remediation:
+      - "立即核查进程 {{actor_process}} (PID: {{actor_pid}}) 的合法性与父进程链，确认其来源与拉起方式"
+      - "轮换受影响的 SSH 密钥及浏览器已保存账号密码，检查 authorized_keys 是否被篡改"
+      - "对读取路径所在用户账户做会话审计，必要时隔离主机并保留内存与磁盘取证样本"
+
+  - id: PRIV-002
+    name: 非授权进程读取 /etc/shadow 密码哈希
+    enabled: true
+    platform: linux
+    risk_domain: privacy
+    severity: critical
+    stage: privacy_collection
+    type: single
+    match:
+      source_type: ["auditd", "auth"]
+      action: ["file_read", "privilege_escalation"]
+      outcome: success
+      resource_target_regex:
+        - "/etc/shadow"
+      exclude_actor_process:
+        - "sshd"
+        - "unix_chkpwd"
+        - "chage"
+        - "passwd"
+    description: "检测到 {{actor_user}} 经 {{actor_process}} 读取或提权访问系统密码哈希文件 {{resource_target}}，攻击者可离线破解口令实现横向移动。"
+    remediation:
+      - "确认操作是否具备运维授权，无授权时立即锁定相关账号并强制重置全部本地口令"
+      - "排查 /etc/shadow 被读取后的外传迹象（scp/curl/打包压缩命令与网络连接）"
+      - "收紧 /etc/shadow 权限（0640 root:shadow）并启用 auditd 持续监控该文件"
+
+  - id: PRIV-003
+    name: 后台进程静默访问摄像头或音频采集设备
+    enabled: true
+    platform: linux
+    risk_domain: privacy
+    severity: high
+    stage: privacy_collection
+    type: single
+    match:
+      source_type: ["auditd", "syslog"]
+      action: device_access
+      outcome: success
+      resource_target_glob:
+        - "/dev/video*"
+        - "/dev/snd/*"
+    description: "进程 {{actor_process}} (PID {{actor_pid}}, 用户 {{actor_user}}) 在无交互会话下访问采集设备 {{resource_target}}，存在静默偷拍/窃听风险。"
+    remediation:
+      - "核实 {{actor_process}} 是否为已登记的合法媒体应用，未知进程立即终止并固证"
+      - "检查该进程二进制落盘路径（如 /usr/local/bin、/tmp）与安装来源，比对哈希"
+      - "物理遮蔽摄像头/麦克风或临时卸载驱动，直至完成进程与父进程链审计"
+
+  - id: PRIV-004
+    name: 短时间批量遍历读取用户私有文档目录
+    enabled: true
+    platform: linux
+    risk_domain: privacy
+    severity: high
+    stage: privacy_collection
+    type: threshold
+    match:
+      source_type: auditd
+      action: file_read
+      outcome: success
+      resource_target_glob:
+        - "/home/*/Documents/*"
+    group_by: ["host", "actor_process"]
+    window_seconds: 60
+    threshold: 5
+    cooldown_seconds: 120
+    description: "进程 {{actor_process}} 在 {{window_seconds}} 秒内连续读取 {{count}} 个 {{host}} 用户 Documents 目录下的私人文件，符合隐私数据批量收集/打包外传前行为。"
+    remediation:
+      - "追溯 {{actor_process}} 的完整文件访问序列，确认是否伴随压缩（tar/zip）或网络上传行为"
+      - "终止可疑进程并冻结关联账户 {{actor_user}} 的会话，保留被访问文件清单作为泄露证据"
+      - "评估受影响用户的数据泄露范围，按隐私合规要求履行告知义务"
+
+  - id: PRIV-005
+    name: 凌晨非交互时段隐蔽访问用户隐私资源
+    enabled: true
+    platform: linux
+    risk_domain: privacy
+    severity: medium
+    stage: privacy_collection
+    type: single
+    match:
+      source_type: auditd
+      action: ["file_read", "device_access"]
+      outcome: success
+      hour_range_utc: [0, 6]
+      metadata_equals:
+        tty: "(none)"
+      resource_target_glob:
+        - "/home/*/.config/google-chrome/*/Login Data"
+        - "/home/*/.mozilla/*"
+        - "/home/*/.ssh/id_*"
+        - "/home/*/Documents/*"
+        - "/dev/video*"
+        - "/dev/snd/*"
+    description: "进程 {{actor_process}} (用户 {{actor_user}}) 于 UTC 00:00-06:00 在无终端会话 (tty=(none)) 条件下访问隐私资源 {{resource_target}}，符合后台守护式静默收集特征。"
+    remediation:
+      - "核对 {{actor_process}} 是否有凌晨运行的计划任务授权，未授权时按可疑后门处置"
+      - "检查该进程的网络外连记录与 DNS 请求，确认隐私数据是否已被回传"
+      - "将可疑守护进程加入隔离区固证，并对同主机其他用户隐私目录做访问审计"

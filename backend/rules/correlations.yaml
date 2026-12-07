@@ -1,0 +1,50 @@
+# LogSentinel · 跨日志攻击链关联规则（CORR-001 ~ CORR-002）
+# 结构契约见 docs/plan-phase2.md 第 2 节 与 docs/architecture.md 第 4.1 节示例 3
+rules:
+  - id: CORR-001
+    name: 入侵提权至隐私数据窃取完整攻击链
+    enabled: true
+    platform: linux
+    risk_domain: privacy
+    severity: critical
+    type: correlation
+    window_seconds: 1800
+    group_by_entity: ["host"]
+    link_keys: ["source_ip", "actor_user", "actor_process"]
+    sequence_rules:
+      - stage_name: initial_access
+        rule_ids: ["SEC-001", "SEC-002"]
+      - stage_name: privilege_escalation
+        rule_ids: ["SEC-003", "SEC-004"]
+      - stage_name: privacy_collection
+        rule_ids: ["PRIV-001", "PRIV-002", "PRIV-004"]
+    min_stages_matched: 2
+    summary_template: "主机 {{host}} 在 30 分钟窗口内串起「爆破/异常登录 → 提权/恶意执行 → 隐私凭证与文档窃取」多阶段攻击链，涉及 {{stage_count}} 个攻击阶段、{{alert_count}} 条告警，应按已入侵事件响应。"
+    description: "同一主机在 {{window_seconds}} 秒内先后命中初始访问、提权执行、隐私收集三个阶段中至少 {{min_stages_matched}} 个阶段的告警，构成从入口到数据窃取的完整入侵链。"
+    remediation:
+      - "按已确认入侵事件启动应急响应：隔离主机 {{host}}、保全磁盘与日志证据"
+      - "沿攻击链时间线重置所有涉及账号凭证、SSH 密钥与浏览器保存口令"
+      - "封堵入口（封禁攻击 IP、修复爆破暴露的弱口令策略）并全量排查持久化后门"
+
+  - id: CORR-002
+    name: 隐蔽后台进程静默隐私侵犯链
+    enabled: true
+    platform: linux
+    risk_domain: privacy
+    severity: critical
+    type: correlation
+    window_seconds: 1800
+    group_by_entity: ["host"]
+    link_keys: ["actor_process", "actor_user"]
+    sequence_rules:
+      - stage_name: persistence
+        rule_ids: ["SEC-005"]
+      - stage_name: privacy_collection
+        rule_ids: ["PRIV-001", "PRIV-003", "PRIV-005"]
+    min_stages_matched: 2
+    summary_template: "主机 {{host}} 检测到可疑持久化任务拉起后，同窗口内出现凭证窃取或摄像头/麦克风静默访问，形成「植入驻留 → 静默采集」隐私侵犯链，涉及 {{stage_count}} 个阶段、{{alert_count}} 条告警。"
+    description: "同一主机在 {{window_seconds}} 秒内同时命中持久化阶段（恶意 cron/守护进程驻留）与隐私收集阶段（凭证文件、采集设备、凌晨无终端访问）至少 {{min_stages_matched}} 个阶段的告警，判定为后台木马式隐私侵犯。"
+    remediation:
+      - "定位并终止链条中的可疑守护进程（比对持久化告警与采集告警的进程/父子关系）"
+      - "清除其定时任务与服务单元驻留项，删除落盘载荷并全盘查杀同源样本"
+      - "评估被窃取的凭证与音视频采集影响面，执行口令轮换并按隐私合规流程通报受影响用户"

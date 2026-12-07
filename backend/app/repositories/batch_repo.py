@@ -1,0 +1,121 @@
+"""批次仓储：``ingest_batches`` 表的创建、查询、统计回填与删除。
+
+事务边界约定：本模块只做 ``flush()``（让主键与自增可见），提交时机由调用方
+（``IngestionPipeline`` / API 层）决定，保证「解析 → 入库 → 告警 → 关联」是一次
+原子写入，任一阶段失败都不会留下半成品批次。
+"""
+
+from __future__ import annotations
+
+from typing import Sequence
+from uuid import uuid4
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.repositories.orm_models import IngestBatchORM
+
+
+def _new_batch_id() -> str:
+    return f"bat_{uuid4().hex}"
+
+
+class BatchRepository:
+    """``ingest_batches`` 的仓储实现。"""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def create(
+        self,
+        name: str = "",
+        mode: str = "upload",
+        platform: str = "linux",
+        *,
+        batch_id: str | None = None,
+        status: str = "pending",
+    ) -> IngestBatchORM:
+        """创建批次并 flush（主键立即可用，事务由调用方提交）。"""
+        batch = IngestBatchORM(
+            batch_id=batch_id or _new_batch_id(),
+            name=name or "",
+            mode=mode,
+            platform=platform,
+            status=status,
+            total_events=0,
+            total_alerts=0,
+        )
+        self._session.add(batch)
+        self._session.flush()
+        return batch
+
+    def get(self, batch_id: str) -> IngestBatchORM | None:
+        """按主键取批次；不存在返回 ``None``。"""
+        return self._session.get(IngestBatchORM, batch_id)
+
+    def list_all(self, *, limit: int | None = None, offset: int = 0) -> list[IngestBatchORM]:
+        """按创建时间倒序列出批次（最新在前）。"""
+        stmt = select(IngestBatchORM).order_by(
+            IngestBatchORM.created_at.desc(), IngestBatchORM.batch_id.desc()
+        )
+        if offset:
+            stmt = stmt.offset(offset)
+        if limit is not None:
+            stmt = stmt.limit(limit)
+        return list(self._session.scalars(stmt).all())
+
+    def update_stats(
+        self,
+        batch_id: str,
+        *,
+        total_events: int | None = None,
+        total_alerts: int | None = None,
+    ) -> IngestBatchORM:
+        """回填批次的统计计数（缺省字段保持不变）。
+
+        Raises:
+            KeyError: 批次不存在。
+        """
+        batch = self._require(batch_id)
+        if total_events is not None:
+            batch.total_events = int(total_events)
+        if total_alerts is not None:
+            batch.total_alerts = int(total_alerts)
+        self._session.flush()
+        return batch
+
+    def mark_completed(
+        self, batch_id: str, *, status: str = "completed"
+    ) -> IngestBatchORM:
+        """标记批次完成并写入完成时间。"""
+        from app.domain.models import utcnow
+
+        batch = self._require(batch_id)
+        batch.status = status
+        batch.completed_at = utcnow()
+        self._session.flush()
+        return batch
+
+    def delete(self, batch_id: str) -> bool:
+        """删除批次（ORM 级联清理其事件 / 告警 / 攻击链）。返回是否真的存在。"""
+        batch = self.session_get(batch_id)
+        if batch is None:
+            return False
+        self._session.delete(batch)
+        self._session.flush()
+        return True
+
+    # ------------------------------------------------------------------ 内部工具
+
+    def session_get(self, batch_id: str) -> IngestBatchORM | None:
+        """``get`` 的语义化别名，供 ``delete`` 内部复用。"""
+        return self._session.get(IngestBatchORM, batch_id)
+
+    def _require(self, batch_id: str) -> IngestBatchORM:
+        batch = self._session.get(IngestBatchORM, batch_id)
+        if batch is None:
+            raise KeyError(f"批次不存在: {batch_id!r}")
+        return batch
+
+
+__all__ = ["BatchRepository"]
