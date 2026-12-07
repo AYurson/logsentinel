@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# SQLite & Local Env
+*.db
+*.db-wal
+*.db-shm
+.env
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+backend/static/
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
+*.log
+!datasets/**/*.log
