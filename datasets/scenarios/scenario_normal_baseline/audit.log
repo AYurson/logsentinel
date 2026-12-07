@@ -1,0 +1,80 @@
+type=SYSCALL msg=audit(1796278845.000:8000): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=10386 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts/1 ses=8 comm="cat" exe="/usr/bin/cat" key=(null)
+type=CWD msg=audit(1796278845.000:8000): cwd="/root"
+type=PATH msg=audit(1796278845.000:8000): item=0 name="/etc/passwd" inode=1107620 dev=08:01 mode=0100644 ouid=0 ogid=0 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796278845.000:8000): proctitle=636174002f6574632f706173737764
+type=SYSCALL msg=audit(1796280463.000:8001): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=15463 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=16 comm="dpkg" exe="/usr/bin/dpkg" key=(null)
+type=CWD msg=audit(1796280463.000:8001): cwd="/"
+type=PATH msg=audit(1796280463.000:8001): item=0 name="/var/lib/dpkg/status" inode=1419351 dev=08:01 mode=0100644 ouid=0 ogid=0 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796280463.000:8001): proctitle=64706b67002d2d636f6e666967757265002d61
+type=SYSCALL msg=audit(1796284501.000:8002): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=600 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="sshd" exe="/usr/sbin/sshd" key=(null)
+type=CWD msg=audit(1796284501.000:8002): cwd="/"
+type=PATH msg=audit(1796284501.000:8002): item=0 name="/etc/ssh/ssh_host_ed25519_key" inode=262190 dev=08:01 mode=0100600 ouid=0 ogid=0 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796284501.000:8002): proctitle=2f7573722f7362696e2f73736864002d44
+type=SYSCALL msg=audit(1796284502.000:8003): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=600 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4294967295 comm="sshd" exe="/usr/sbin/sshd" key=(null)
+type=CWD msg=audit(1796284502.000:8003): cwd="/"
+type=PATH msg=audit(1796284502.000:8003): item=0 name="/etc/ssh/ssh_host_rsa_key" inode=262190 dev=08:01 mode=0100600 ouid=0 ogid=0 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796284502.000:8003): proctitle=2f7573722f7362696e2f73736864002d44
+type=SYSCALL msg=audit(1796286617.000:8004): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=3255 auid=1001 uid=1001 gid=1001 euid=1001 suid=1001 fsuid=1001 egid=1001 sgid=1001 fsgid=1001 tty=pts/1 ses=45 comm="bash" exe="/usr/bin/bash" key=(null)
+type=CWD msg=audit(1796286617.000:8004): cwd="/home/dev"
+type=PATH msg=audit(1796286617.000:8004): item=0 name="/home/dev/.bashrc" inode=1256989 dev=08:01 mode=0100644 ouid=1001 ogid=1001 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796286617.000:8004): proctitle=2d62617368
+type=SYSCALL msg=audit(1796289451.000:8005): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=29241 auid=1001 uid=1001 gid=1001 euid=1001 suid=1001 fsuid=1001 egid=1001 sgid=1001 fsgid=1001 tty=pts/0 ses=47 comm="bash" exe="/usr/bin/bash" key=(null)
+type=CWD msg=audit(1796289451.000:8005): cwd="/home/dev"
+type=PATH msg=audit(1796289451.000:8005): item=0 name="/home/dev/.bashrc" inode=2108362 dev=08:01 mode=0100644 ouid=1001 ogid=1001 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796289451.000:8005): proctitle=2d62617368
+type=SYSCALL msg=audit(1796292315.000:8006): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=2923 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts/1 ses=51 comm="gzip" exe="/usr/bin/gzip" key=(null)
+type=CWD msg=audit(1796292315.000:8006): cwd="/"
+type=PATH msg=audit(1796292315.000:8006): item=0 name="/var/log/syslog.1" inode=1323690 dev=08:01 mode=010640 ouid=0 ogid=0 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796292315.000:8006): proctitle=677a6970002d39002f7661722f6c6f672f7379736c6f672e31
+type=SYSCALL msg=audit(1796293173.000:8007): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=11868 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=27 comm="gzip" exe="/usr/bin/gzip" key=(null)
+type=CWD msg=audit(1796293173.000:8007): cwd="/"
+type=PATH msg=audit(1796293173.000:8007): item=0 name="/var/log/syslog.1" inode=910894 dev=08:01 mode=010640 ouid=0 ogid=0 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796293173.000:8007): proctitle=677a6970002d39002f7661722f6c6f672f7379736c6f672e31
+type=SYSCALL msg=audit(1796293274.000:8008): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=12140 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts/0 ses=24 comm="python3.10" exe="/usr/bin/python3.10" key=(null)
+type=CWD msg=audit(1796293274.000:8008): cwd="/srv/app"
+type=PATH msg=audit(1796293274.000:8008): item=0 name="/etc/app/config.yaml" inode=2351167 dev=08:01 mode=0100640 ouid=0 ogid=0 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796293274.000:8008): proctitle=707974686f6e33002f7372762f6170702f776f726b65722e7079
+type=SYSCALL msg=audit(1796305037.000:8009): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=7310 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=39 comm="python3.10" exe="/usr/bin/python3.10" key=(null)
+type=CWD msg=audit(1796305037.000:8009): cwd="/srv/app"
+type=PATH msg=audit(1796305037.000:8009): item=0 name="/etc/app/config.yaml" inode=2368505 dev=08:01 mode=0100640 ouid=0 ogid=0 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796305037.000:8009): proctitle=707974686f6e33002f7372762f6170702f776f726b65722e7079
+type=SYSCALL msg=audit(1796310499.000:8010): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=14253 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=6 comm="dpkg" exe="/usr/bin/dpkg" key=(null)
+type=CWD msg=audit(1796310499.000:8010): cwd="/"
+type=PATH msg=audit(1796310499.000:8010): item=0 name="/var/lib/dpkg/status" inode=1149822 dev=08:01 mode=0100644 ouid=0 ogid=0 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796310499.000:8010): proctitle=64706b67002d2d636f6e666967757265002d61
+type=SYSCALL msg=audit(1796313942.000:8011): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=5361 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts/0 ses=19 comm="gzip" exe="/usr/bin/gzip" key=(null)
+type=CWD msg=audit(1796313942.000:8011): cwd="/"
+type=PATH msg=audit(1796313942.000:8011): item=0 name="/var/log/syslog.1" inode=2147275 dev=08:01 mode=010640 ouid=0 ogid=0 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796313942.000:8011): proctitle=677a6970002d39002f7661722f6c6f672f7379736c6f672e31
+type=SYSCALL msg=audit(1796314983.000:8012): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=16437 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts/1 ses=33 comm="nano" exe="/usr/bin/nano" key=(null)
+type=CWD msg=audit(1796314983.000:8012): cwd="/home/ops"
+type=PATH msg=audit(1796314983.000:8012): item=0 name="/etc/hosts" inode=1623573 dev=08:01 mode=0100644 ouid=0 ogid=0 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796314983.000:8012): proctitle=6e616e6f002f6574632f686f737473
+type=SYSCALL msg=audit(1796317615.000:8013): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=11336 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts/1 ses=15 comm="dpkg" exe="/usr/bin/dpkg" key=(null)
+type=CWD msg=audit(1796317615.000:8013): cwd="/"
+type=PATH msg=audit(1796317615.000:8013): item=0 name="/var/lib/dpkg/status" inode=2233238 dev=08:01 mode=0100644 ouid=0 ogid=0 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796317615.000:8013): proctitle=64706b67002d2d636f6e666967757265002d61
+type=SYSCALL msg=audit(1796327331.000:8014): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=25119 auid=1001 uid=1001 gid=1001 euid=1001 suid=1001 fsuid=1001 egid=1001 sgid=1001 fsgid=1001 tty=(none) ses=1 comm="bash" exe="/usr/bin/bash" key=(null)
+type=CWD msg=audit(1796327331.000:8014): cwd="/home/dev"
+type=PATH msg=audit(1796327331.000:8014): item=0 name="/home/dev/.bashrc" inode=1639155 dev=08:01 mode=0100644 ouid=1001 ogid=1001 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796327331.000:8014): proctitle=2d62617368
+type=SYSCALL msg=audit(1796327611.000:8015): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=7253 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=33 comm="cat" exe="/usr/bin/cat" key=(null)
+type=CWD msg=audit(1796327611.000:8015): cwd="/root"
+type=PATH msg=audit(1796327611.000:8015): item=0 name="/etc/passwd" inode=1227444 dev=08:01 mode=0100644 ouid=0 ogid=0 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796327611.000:8015): proctitle=636174002f6574632f706173737764
+type=SYSCALL msg=audit(1796329628.000:8016): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=22408 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=54 comm="nano" exe="/usr/bin/nano" key=(null)
+type=CWD msg=audit(1796329628.000:8016): cwd="/home/ops"
+type=PATH msg=audit(1796329628.000:8016): item=0 name="/etc/hosts" inode=1613996 dev=08:01 mode=0100644 ouid=0 ogid=0 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796329628.000:8016): proctitle=6e616e6f002f6574632f686f737473
+type=SYSCALL msg=audit(1796332063.000:8017): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=16335 auid=1001 uid=1001 gid=1001 euid=1001 suid=1001 fsuid=1001 egid=1001 sgid=1001 fsgid=1001 tty=pts/0 ses=53 comm="bash" exe="/usr/bin/bash" key=(null)
+type=CWD msg=audit(1796332063.000:8017): cwd="/home/dev"
+type=PATH msg=audit(1796332063.000:8017): item=0 name="/home/dev/.bashrc" inode=847697 dev=08:01 mode=0100644 ouid=1001 ogid=1001 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796332063.000:8017): proctitle=2d62617368
+type=SYSCALL msg=audit(1796334813.000:8018): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=10192 auid=1001 uid=1001 gid=1001 euid=1001 suid=1001 fsuid=1001 egid=1001 sgid=1001 fsgid=1001 tty=(none) ses=56 comm="bash" exe="/usr/bin/bash" key=(null)
+type=CWD msg=audit(1796334813.000:8018): cwd="/home/dev"
+type=PATH msg=audit(1796334813.000:8018): item=0 name="/home/dev/.bashrc" inode=764788 dev=08:01 mode=0100644 ouid=1001 ogid=1001 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796334813.000:8018): proctitle=2d62617368
+type=SYSCALL msg=audit(1796335575.000:8019): arch=c000003e syscall=257 success=yes exit=3 a0=ffffffffffffff9c a1=55f8b2c14a80 a2=0 a3=0 items=1 ppid=1 pid=13455 auid=4294967295 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=(none) ses=4 comm="dpkg" exe="/usr/bin/dpkg" key=(null)
+type=CWD msg=audit(1796335575.000:8019): cwd="/"
+type=PATH msg=audit(1796335575.000:8019): item=0 name="/var/lib/dpkg/status" inode=2606701 dev=08:01 mode=0100644 ouid=0 ogid=0 rdev=00:00 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0
+type=PROCTITLE msg=audit(1796335575.000:8019): proctitle=64706b67002d2d636f6e666967757265002d61

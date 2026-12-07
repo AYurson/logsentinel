@@ -1,0 +1,18 @@
+{
+  "scenario_id": "scenario_stealth_privacy",
+  "title": "异常 cron 拉起伪装进程的静默隐私侵犯",
+  "description": "凌晨 02:30 异常 cron 拉起伪装守护进程 media-syncd，静默读取 /home/bob/.config/google-chrome/Default/Login Data 窃取凭证，并访问 /dev/video0 摄像头与 /dev/snd/pcmC0D0c 音频采集设备。",
+  "expected_alerts": [
+    "SEC-005",
+    "PRIV-001",
+    "PRIV-003",
+    "PRIV-005"
+  ],
+  "expected_incidents": 1,
+  "line_counts": {
+    "auth.log": 90,
+    "syslog": 130,
+    "audit.log": 100,
+    "total": 320
+  }
+}

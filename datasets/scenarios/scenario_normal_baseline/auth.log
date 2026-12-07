@@ -1,0 +1,100 @@
+Dec  3 06:02:21 ubuntu-soc sshd[13693]: Connection closed by 192.168.1.50 port 53861 [preauth]
+Dec  3 06:16:13 ubuntu-soc sudo:    bob : TTY=pts/0 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/bin/tail -n 200 /var/log/syslog
+Dec  3 06:27:04 ubuntu-soc sudo:   dave : TTY=pts/1 ; PWD=/home/dave ; USER=root ; COMMAND=/usr/bin/systemctl restart postgresql
+Dec  3 06:49:42 ubuntu-soc systemd-logind[842]: Removed session 63.
+Dec  3 07:02:26 ubuntu-soc systemd-logind[842]: Removed session 66.
+Dec  3 07:09:56 ubuntu-soc sshd[11978]: Accepted publickey for bob from 192.168.1.62 port 47216 ssh2: ED25519 SHA256:ajhDieQjEJ+Bq8F80ymm3T207gmhZRnFyy5r2xJ7Fj4=
+Dec  3 07:27:30 ubuntu-soc sshd[28796]: Accepted publickey for alice from 192.168.1.62 port 47707 ssh2: ED25519 SHA256:ZpFfk1OHAOEHYqM6Ojb6mjBHqSiFVKu4MbMnrHontIK=
+Dec  3 07:52:03 ubuntu-soc sshd[29497]: Accepted publickey for dave from 192.168.1.50 port 55686 ssh2: ED25519 SHA256:4RxgG9oiZ+jgttMkFp1CW54M2NhmABHkuEwjua058Le=
+Dec  3 08:07:26 ubuntu-soc sshd[5480]: Accepted publickey for alice from 192.168.1.50 port 56142 ssh2: ED25519 SHA256:omErX6V1t1m+0JeVB44EUmVThYJyp6lBcgQFqAiABDQ=
+Dec  3 08:11:22 ubuntu-soc sshd[11201]: Failed password for dave from 192.168.1.50 port 51233 ssh2
+Dec  3 08:11:40 ubuntu-soc sshd[11201]: Accepted publickey for dave from 192.168.1.50 port 51233 ssh2: ED25519 SHA256:odJFCrnl2edlBDdz1C5Jau2RJtBRnlWmTSHf6pWkLUy=
+Dec  3 08:22:53 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by bob(uid=1002)
+Dec  3 08:48:36 ubuntu-soc systemd-logind[842]: New session 80 of user dave.
+Dec  3 08:48:48 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by bob(uid=1002)
+Dec  3 08:53:53 ubuntu-soc CRON[29034]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  3 08:53:57 ubuntu-soc CRON[29034]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  3 09:01:13 ubuntu-soc sshd[26872]: Connection closed by 192.168.1.50 port 44074 [preauth]
+Dec  3 09:02:10 ubuntu-soc sudo:    dave : TTY=pts/0 ; PWD=/home/dave ; USER=root ; COMMAND=/usr/bin/apt update
+Dec  3 09:02:11 ubuntu-soc sudo: pam_unix(sudo:session): session opened for user root(uid=0) by dave(uid=1002)
+Dec  3 09:18:14 ubuntu-soc sshd[20080]: Disconnected from user ops 10.0.0.11 port 55401
+Dec  3 09:51:41 ubuntu-soc sudo:   dave : TTY=pts/0 ; PWD=/home/dave ; USER=root ; COMMAND=/usr/bin/tail -n 200 /var/log/syslog
+Dec  3 09:53:28 ubuntu-soc sshd[29232]: Disconnected from user alice 10.0.0.11 port 52418
+Dec  3 09:59:12 ubuntu-soc sshd[21760]: Accepted publickey for dave from 192.168.1.62 port 64758 ssh2: ED25519 SHA256:rmfN4eUqlLP1wzqUIvG9LRo7jsCYUlYbHp6VHWVnD8d=
+Dec  3 10:02:57 ubuntu-soc sudo:    ops : TTY=pts/0 ; PWD=/home/ops ; USER=root ; COMMAND=/usr/bin/tail -n 200 /var/log/syslog
+Dec  3 10:03:29 ubuntu-soc CRON[10029]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  3 10:03:30 ubuntu-soc CRON[10029]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  3 10:12:50 ubuntu-soc CRON[23424]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  3 10:12:52 ubuntu-soc CRON[23424]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  3 10:16:25 ubuntu-soc CRON[25370]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  3 10:16:26 ubuntu-soc CRON[25370]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  3 10:49:30 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by ops(uid=1003)
+Dec  3 11:09:58 ubuntu-soc CRON[27718]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  3 11:10:00 ubuntu-soc CRON[27718]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  3 11:24:05 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by alice(uid=1002)
+Dec  3 11:45:52 ubuntu-soc CRON[2076]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  3 11:45:53 ubuntu-soc CRON[2076]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  3 11:47:32 ubuntu-soc systemd-logind[842]: New session 85 of user ops.
+Dec  3 11:49:12 ubuntu-soc systemd-logind[842]: Removed session 30.
+Dec  3 11:52:03 ubuntu-soc sshd[20682]: Connection closed by 10.0.0.11 port 62095 [preauth]
+Dec  3 11:57:00 ubuntu-soc sudo:    ops : TTY=pts/1 ; PWD=/home/ops ; USER=root ; COMMAND=/usr/sbin/logrotate /etc/logrotate.d/rsyslog
+Dec  3 12:01:42 ubuntu-soc sshd[31676]: Accepted publickey for dave from 10.0.0.11 port 59024 ssh2: ED25519 SHA256:Hen3SO3oXyGf3azU3iQOpMN0PZLqy1WwMZaMKA3P744=
+Dec  3 12:07:26 ubuntu-soc systemd-logind[842]: New session 63 of user dave.
+Dec  3 12:20:03 ubuntu-soc sshd[14280]: Connection closed by 10.0.0.11 port 50807 [preauth]
+Dec  3 12:58:22 ubuntu-soc sshd[23639]: Accepted publickey for bob from 10.0.0.11 port 53594 ssh2: ED25519 SHA256:0Q71hA1XcW9aTMX1C+CI3+dXRZv7qdYdk2r7xgHWPB6=
+Dec  3 13:21:28 ubuntu-soc systemd-logind[842]: New session 70 of user alice.
+Dec  3 13:29:37 ubuntu-soc systemd-logind[842]: New session 5 of user ops.
+Dec  3 13:42:39 ubuntu-soc sshd[28076]: Connection closed by 192.168.1.50 port 65268 [preauth]
+Dec  3 13:54:00 ubuntu-soc sudo:  alice : TTY=pts/1 ; PWD=/home/alice ; USER=root ; COMMAND=/usr/bin/systemctl restart postgresql
+Dec  3 13:58:31 ubuntu-soc systemd-logind[842]: New session 29 of user alice.
+Dec  3 14:16:47 ubuntu-soc sshd[3785]: Connection closed by 10.0.0.11 port 65314 [preauth]
+Dec  3 14:24:36 ubuntu-soc sshd[14441]: Accepted publickey for dave from 192.168.1.62 port 64787 ssh2: ED25519 SHA256:/4gAIqK4+pdEuNb0lCo7pt/LI198F6sXyriJ1RIaKM+=
+Dec  3 14:31:56 ubuntu-soc sshd[23466]: Connection closed by 192.168.1.50 port 56399 [preauth]
+Dec  3 15:08:38 ubuntu-soc sshd[20239]: Connection closed by 192.168.1.50 port 43267 [preauth]
+Dec  3 15:12:02 ubuntu-soc sshd[16908]: Connection closed by 10.0.0.11 port 60784 [preauth]
+Dec  3 15:16:32 ubuntu-soc sshd[17071]: Accepted publickey for alice from 10.0.0.11 port 45008 ssh2: ED25519 SHA256:u2iXW7GboIRoL3u6aHwnMztVuaP+coUNEhEkk+iqq8v=
+Dec  3 15:24:17 ubuntu-soc sshd[31966]: Accepted publickey for bob from 192.168.1.62 port 53317 ssh2: ED25519 SHA256:+E8+5clLCZFNV8S2QT6INGDpyOpxyB9JKmyLDUwMbqJ=
+Dec  3 15:34:28 ubuntu-soc systemd-logind[842]: New session 84 of user bob.
+Dec  3 15:49:48 ubuntu-soc sshd[17080]: Disconnected from user alice 192.168.1.50 port 64069
+Dec  3 15:50:03 ubuntu-soc sudo:  alice : TTY=pts/0 ; PWD=/home/alice ; USER=root ; COMMAND=/usr/bin/journalctl -u nginx
+Dec  3 16:02:34 ubuntu-soc sshd[24023]: Disconnected from user alice 10.0.0.11 port 42465
+Dec  3 16:02:50 ubuntu-soc systemd-logind[842]: Removed session 25.
+Dec  3 16:03:30 ubuntu-soc sshd[5752]: Disconnected from user alice 192.168.1.50 port 51948
+Dec  3 16:16:00 ubuntu-soc sshd[31956]: Accepted publickey for dave from 192.168.1.50 port 45498 ssh2: ED25519 SHA256:ouNndNWYzjFnMpfS2ViRb1+n3U6t3wI973IPFlJ5F7W=
+Dec  3 16:18:08 ubuntu-soc CRON[25317]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  3 16:18:12 ubuntu-soc CRON[25317]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  3 16:29:24 ubuntu-soc sudo:    bob : TTY=pts/1 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/sbin/logrotate /etc/logrotate.d/rsyslog
+Dec  3 17:00:38 ubuntu-soc CRON[21682]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  3 17:00:41 ubuntu-soc CRON[21682]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  3 17:16:42 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by dave(uid=1001)
+Dec  3 17:47:23 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by bob(uid=1001)
+Dec  3 17:47:24 ubuntu-soc CRON[10802]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  3 17:47:28 ubuntu-soc CRON[10802]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  3 17:50:07 ubuntu-soc sudo:  alice : TTY=pts/0 ; PWD=/home/alice ; USER=root ; COMMAND=/usr/bin/systemctl restart postgresql
+Dec  3 18:08:28 ubuntu-soc sshd[4268]: Disconnected from user ops 192.168.1.62 port 64558
+Dec  3 18:14:52 ubuntu-soc sshd[11071]: Accepted publickey for bob from 10.0.0.11 port 40800 ssh2: ED25519 SHA256:fF8j61yX/ZFsan2Cw7gFp6r7O425u85HFJ+EJ4jKEIQ=
+Dec  3 18:17:57 ubuntu-soc systemd-logind[842]: New session 11 of user bob.
+Dec  3 18:36:37 ubuntu-soc CRON[29058]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  3 18:36:41 ubuntu-soc CRON[29058]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  3 18:40:51 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by ops(uid=1001)
+Dec  3 18:41:51 ubuntu-soc systemd-logind[842]: Removed session 6.
+Dec  3 18:49:34 ubuntu-soc sshd[3179]: Accepted publickey for bob from 192.168.1.50 port 42614 ssh2: ED25519 SHA256:DmWJ6UuVTAIjvFu7WICPhDeOZIiBOB/Y6sHrFH2ZUCr=
+Dec  3 19:44:57 ubuntu-soc CRON[22909]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  3 19:45:00 ubuntu-soc CRON[22909]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  3 20:04:40 ubuntu-soc sshd[10046]: Disconnected from user ops 192.168.1.62 port 57570
+Dec  3 20:05:49 ubuntu-soc sudo:  alice : TTY=pts/0 ; PWD=/home/alice ; USER=root ; COMMAND=/usr/bin/systemctl restart postgresql
+Dec  3 20:25:30 ubuntu-soc CRON[2113]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  3 20:25:32 ubuntu-soc CRON[2113]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  3 20:42:34 ubuntu-soc sudo:  alice : TTY=pts/0 ; PWD=/home/alice ; USER=root ; COMMAND=/usr/bin/journalctl -u nginx
+Dec  3 21:09:40 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by bob(uid=1002)
+Dec  3 21:11:56 ubuntu-soc systemd-logind[842]: New session 29 of user alice.
+Dec  3 21:13:05 ubuntu-soc systemd-logind[842]: Removed session 35.
+Dec  3 21:16:39 ubuntu-soc CRON[16417]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  3 21:16:40 ubuntu-soc CRON[16417]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  3 21:45:05 ubuntu-soc systemd-logind[842]: New session 43 of user ops.
+Dec  3 22:04:35 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by alice(uid=1003)
+Dec  3 22:21:55 ubuntu-soc sudo:  alice : TTY=pts/0 ; PWD=/home/alice ; USER=root ; COMMAND=/usr/bin/systemctl restart postgresql
+Dec  3 22:26:46 ubuntu-soc sshd[1848]: Accepted publickey for alice from 192.168.1.50 port 51746 ssh2: ED25519 SHA256:V3sF0xvwkWE/sD7G6Gb7Kuj4SM2G6MzX9nEWTLLcYJb=
+Dec  3 22:47:03 ubuntu-soc sshd[11780]: Failed password for dave from 192.168.1.50 port 52011 ssh2
+Dec  3 22:49:09 ubuntu-soc sudo:    bob : TTY=pts/0 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/bin/journalctl -u nginx
+Dec  3 22:51:50 ubuntu-soc sudo:    bob : TTY=pts/1 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/sbin/logrotate /etc/logrotate.d/rsyslog

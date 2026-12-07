@@ -1,0 +1,90 @@
+Dec  2 00:06:32 ubuntu-soc sudo:    bob : TTY=pts/0 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/bin/tail -n 200 /var/log/syslog
+Dec  2 00:10:32 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by bob(uid=1003)
+Dec  2 00:20:40 ubuntu-soc sudo:    bob : TTY=pts/1 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/bin/systemctl restart postgresql
+Dec  2 00:20:48 ubuntu-soc sshd[2407]: Connection closed by 192.168.1.31 port 51746 [preauth]
+Dec  2 00:21:56 ubuntu-soc sshd[9002]: Accepted publickey for bob from 10.0.0.11 port 47816 ssh2: ED25519 SHA256:q8oB7GVvouNndNWYzjFnMpfS2ViRb1+n3U6t3wI973I=
+Dec  2 00:22:00 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by dev(uid=1003)
+Dec  2 00:22:49 ubuntu-soc sshd[8485]: Connection closed by 192.168.1.31 port 42332 [preauth]
+Dec  2 00:37:53 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by bob(uid=1003)
+Dec  2 00:47:08 ubuntu-soc sudo:    bob : TTY=pts/0 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/bin/tail -n 200 /var/log/syslog
+Dec  2 00:58:28 ubuntu-soc CRON[3956]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  2 00:58:30 ubuntu-soc CRON[3956]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  2 00:58:44 ubuntu-soc sshd[2886]: Disconnected from user dev 10.0.0.11 port 48147
+Dec  2 01:03:12 ubuntu-soc sshd[26407]: Disconnected from user bob 192.168.1.31 port 41645
+Dec  2 01:03:57 ubuntu-soc CRON[30367]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  2 01:03:58 ubuntu-soc CRON[30367]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  2 01:05:02 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by bob(uid=1002)
+Dec  2 01:07:40 ubuntu-soc sshd[18744]: Accepted publickey for bob from 192.168.1.31 port 44660 ssh2: ED25519 SHA256:jhvNK4p7MZI/4kf3PGdlDcIfw84Jx3+l8S0QPnuQ0/K=
+Dec  2 01:13:46 ubuntu-soc systemd-logind[842]: Removed session 76.
+Dec  2 01:14:13 ubuntu-soc sshd[25204]: Disconnected from user bob 10.0.0.11 port 55605
+Dec  2 01:17:15 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by ops(uid=1001)
+Dec  2 01:27:22 ubuntu-soc sshd[8477]: Disconnected from user bob 10.0.0.11 port 42104
+Dec  2 01:30:29 ubuntu-soc sshd[987]: Disconnected from user ops 192.168.1.31 port 49543
+Dec  2 01:34:54 ubuntu-soc sshd[13318]: Accepted publickey for dev from 192.168.1.31 port 54909 ssh2: ED25519 SHA256:K2+tyLBhhOhg9uhkxiiEZpFfk1OHAOEHYqM6Ojb6mjB=
+Dec  2 01:35:49 ubuntu-soc systemd-logind[842]: New session 8 of user bob.
+Dec  2 01:48:48 ubuntu-soc sshd[9246]: Accepted publickey for dev from 10.0.0.11 port 57036 ssh2: ED25519 SHA256:zU3iQOpMN0PZLqy1WwMZaMKA3P744B8vkKQlENCzsdf=
+Dec  2 01:49:38 ubuntu-soc systemd-logind[842]: New session 24 of user bob.
+Dec  2 01:57:57 ubuntu-soc sshd[28192]: Disconnected from user ops 10.0.0.11 port 65087
+Dec  2 02:00:14 ubuntu-soc CRON[6595]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  2 02:00:15 ubuntu-soc CRON[6595]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  2 02:02:56 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by dev(uid=1003)
+Dec  2 02:04:36 ubuntu-soc sshd[21760]: Accepted publickey for dev from 10.0.0.11 port 60586 ssh2: ED25519 SHA256:mfN4eUqlLP1wzqUIvG9LRo7jsCYUlYbHp6VHWVnD8dP=
+Dec  2 02:05:53 ubuntu-soc sshd[22122]: Accepted publickey for dev from 192.168.1.31 port 61274 ssh2: ED25519 SHA256:0orfeM/omErX6V1t1m+0JeVB44EUmVThYJyp6lBcgQF=
+Dec  2 02:12:28 ubuntu-soc sshd[31174]: Connection closed by 10.0.0.11 port 53930 [preauth]
+Dec  2 02:13:03 ubuntu-soc sshd[9803]: Connection closed by 10.0.0.11 port 44534 [preauth]
+Dec  2 02:14:56 ubuntu-soc sshd[20195]: Connection closed by 192.168.1.31 port 41717 [preauth]
+Dec  2 02:17:52 ubuntu-soc CRON[19036]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  2 02:17:55 ubuntu-soc CRON[19036]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  2 02:18:10 ubuntu-soc systemd-logind[842]: New session 44 of user ops.
+Dec  2 02:18:41 ubuntu-soc systemd-logind[842]: New session 88 of user dev.
+Dec  2 02:18:43 ubuntu-soc CRON[14480]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  2 02:18:45 ubuntu-soc CRON[14480]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  2 02:20:32 ubuntu-soc systemd-logind[842]: Removed session 67.
+Dec  2 02:21:05 ubuntu-soc sudo:    dev : TTY=pts/1 ; PWD=/home/dev ; USER=root ; COMMAND=/usr/sbin/logrotate /etc/logrotate.d/rsyslog
+Dec  2 02:21:16 ubuntu-soc sshd[22754]: Accepted publickey for ops from 192.168.1.31 port 60337 ssh2: ED25519 SHA256:tEuw0dwQ0FIunWe8Cz6SNDCdyZQJiJSZQdoHwHen3SO=
+Dec  2 02:22:50 ubuntu-soc sshd[11493]: Accepted publickey for dev from 10.0.0.11 port 61550 ssh2: ED25519 SHA256:70gyU/4gAIqK4+pdEuNb0lCo7pt/LI198F6sXyriJ1R=
+Dec  2 02:26:05 ubuntu-soc sshd[12052]: Connection closed by 192.168.1.31 port 58212 [preauth]
+Dec  2 02:30:01 ubuntu-soc CRON[9137]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  2 02:30:03 ubuntu-soc CRON[9137]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  2 02:34:11 ubuntu-soc sudo:    bob : TTY=pts/0 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/sbin/logrotate /etc/logrotate.d/rsyslog
+Dec  2 02:35:12 ubuntu-soc sshd[8924]: Accepted publickey for ops from 10.0.0.11 port 62174 ssh2: ED25519 SHA256:l2edlBDdz1C5Jau2RJtBRnlWmTSHf6pWkLUyifDLkDm=
+Dec  2 02:37:07 ubuntu-soc sshd[16059]: Connection closed by 192.168.1.31 port 58033 [preauth]
+Dec  2 02:39:41 ubuntu-soc CRON[2388]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  2 02:39:43 ubuntu-soc CRON[2388]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  2 02:52:27 ubuntu-soc sshd[9137]: Accepted publickey for ops from 10.0.0.11 port 50339 ssh2: ED25519 SHA256:pxyB9JKmyLDUwMbqJfgLq+nbK894RxgG9oiZ+jgttMk=
+Dec  2 02:53:21 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by bob(uid=1001)
+Dec  2 03:00:44 ubuntu-soc sshd[29395]: Accepted publickey for ops from 10.0.0.11 port 58736 ssh2: ED25519 SHA256:XD0fO8WXt/eqQm4m6bs0tj8HRYkQWO+eiEKDl3mm4vM=
+Dec  2 03:00:54 ubuntu-soc sshd[20832]: Accepted publickey for bob from 192.168.1.31 port 60457 ssh2: ED25519 SHA256:PWL63moB35D0R6Z1mO2OGVt8ilkl3mVqhQp0T2gKNTn=
+Dec  2 03:01:01 ubuntu-soc sshd[28808]: Connection closed by 192.168.1.31 port 54771 [preauth]
+Dec  2 03:02:06 ubuntu-soc sudo:    bob : TTY=pts/1 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/bin/journalctl -u nginx
+Dec  2 03:06:53 ubuntu-soc sshd[26430]: Accepted publickey for ops from 10.0.0.11 port 57386 ssh2: ED25519 SHA256:ySSsEnsGzwtjw/75POt4i84MJhTjN75ehVKjlX7f5yP=
+Dec  2 03:11:37 ubuntu-soc sudo:    bob : TTY=pts/0 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/bin/systemctl restart postgresql
+Dec  2 03:19:01 ubuntu-soc CRON[20860]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  2 03:19:03 ubuntu-soc CRON[20860]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  2 03:29:42 ubuntu-soc sshd[15012]: Accepted publickey for ops from 192.168.1.31 port 58544 ssh2: ED25519 SHA256:xvwkWE/sD7G6Gb7Kuj4SM2G6MzX9nEWTLLcYJbg/KDT=
+Dec  2 03:32:35 ubuntu-soc systemd-logind[842]: New session 48 of user dev.
+Dec  2 03:32:44 ubuntu-soc sshd[16529]: Accepted publickey for dev from 192.168.1.31 port 64689 ssh2: ED25519 SHA256:X1C+CI3+dXRZv7qdYdk2r7xgHWPB6PRWJ1Gk8cgSCif=
+Dec  2 03:32:44 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by dev(uid=1002)
+Dec  2 03:34:42 ubuntu-soc sshd[17099]: Disconnected from user bob 10.0.0.11 port 64607
+Dec  2 03:40:51 ubuntu-soc sshd[20538]: Accepted publickey for bob from 192.168.1.31 port 46921 ssh2: ED25519 SHA256:rGLPpa/3wqWDTjYf3c6jO2Z1LoZcPv6Ul3nF3ZkYNRC=
+Dec  2 03:43:42 ubuntu-soc sudo:    bob : TTY=pts/1 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/bin/journalctl -u nginx
+Dec  2 03:44:05 ubuntu-soc sshd[9673]: Accepted publickey for ops from 192.168.1.31 port 46967 ssh2: ED25519 SHA256:/Y6sHrFH2ZUCr/lgotu2iXW7GboIRoL3u6aHwnMztVu=
+Dec  2 03:46:57 ubuntu-soc systemd-logind[842]: Removed session 83.
+Dec  2 03:51:34 ubuntu-soc sshd[14256]: Connection closed by 192.168.1.31 port 42040 [preauth]
+Dec  2 03:57:22 ubuntu-soc systemd-logind[842]: Removed session 35.
+Dec  2 04:00:24 ubuntu-soc sshd[12509]: Disconnected from user dev 10.0.0.11 port 62064
+Dec  2 04:03:19 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by bob(uid=1003)
+Dec  2 04:06:42 ubuntu-soc sudo:    ops : TTY=pts/0 ; PWD=/home/ops ; USER=root ; COMMAND=/usr/sbin/logrotate /etc/logrotate.d/rsyslog
+Dec  2 04:08:52 ubuntu-soc systemd-logind[842]: New session 59 of user dev.
+Dec  2 04:09:49 ubuntu-soc sshd[26394]: Disconnected from user ops 10.0.0.11 port 54811
+Dec  2 04:23:18 ubuntu-soc sshd[27360]: Disconnected from user bob 10.0.0.11 port 61593
+Dec  2 04:24:14 ubuntu-soc sshd[15647]: Connection closed by 192.168.1.31 port 65094 [preauth]
+Dec  2 04:24:45 ubuntu-soc sshd[17328]: Accepted publickey for bob from 192.168.1.31 port 43391 ssh2: ED25519 SHA256:RkwfF44uUVKX0RgQiQmXKGtQksSNYqkNWQql2UcUNxB=
+Dec  2 04:33:03 ubuntu-soc sudo:    bob : TTY=pts/1 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/bin/systemctl restart postgresql
+Dec  2 04:40:09 ubuntu-soc su: pam_unix(su:session): session opened for user root(uid=0) by bob(uid=1002)
+Dec  2 04:41:16 ubuntu-soc sshd[9590]: Accepted publickey for dev from 10.0.0.11 port 48004 ssh2: ED25519 SHA256:VKu4MbMnrHontIKARAH+Ggl2JfaQqHu42bojteVs3qf=
+Dec  2 04:42:06 ubuntu-soc sshd[7871]: Accepted publickey for dev from 10.0.0.11 port 43546 ssh2: ED25519 SHA256:SVoJC2dIdxINRSaxsZisdlBW16RuVNPkgtugkI42+41=
+Dec  2 04:42:17 ubuntu-soc sudo:    dev : TTY=pts/0 ; PWD=/home/dev ; USER=root ; COMMAND=/usr/sbin/logrotate /etc/logrotate.d/rsyslog
+Dec  2 04:49:41 ubuntu-soc CRON[3438]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  2 04:49:44 ubuntu-soc CRON[3438]: pam_unix(cron:session): session closed for user root(uid=0)
+Dec  2 04:54:38 ubuntu-soc sshd[30997]: Accepted publickey for dev from 192.168.1.31 port 40638 ssh2: ED25519 SHA256:oUNEhEkk+iqq8vH2BzNZV45pFCiRcDCajhDieQjEJ+B=

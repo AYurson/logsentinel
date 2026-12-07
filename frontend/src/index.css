@@ -1,0 +1,132 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * LogSentinel 深色 SOC 基础样式
+ * 颜色一律通过 tailwind.config.ts 中的令牌使用；
+ * 语义色（security / privacy / baseline / info / caution）只表达风险域、级别与状态，不做装饰。
+ */
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-[14px] leading-normal text-ink antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: rgba(56, 189, 248, 0.24);
+    color: #f3f4f6;
+  }
+
+  :focus-visible {
+    outline: 1px solid #38bdf8;
+    outline-offset: 2px;
+  }
+
+  /* 细滚动条：避免系统默认亮色滚动条破坏深色界面 */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #2c384b transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: #2c384b;
+    border: 2px solid transparent;
+    border-radius: 4px;
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: #3b4a62;
+  }
+
+  /* 折叠面板（<details>）统一使用自绘箭头 */
+  details > summary {
+    list-style: none;
+  }
+
+  details > summary::-webkit-details-marker {
+    display: none;
+  }
+}
+
+@layer components {
+  /* 卡片容器：#111827 表面 + 1px #1F2937 边框，不叠加阴影与渐变 */
+  .panel {
+    @apply rounded-lg border border-line bg-surface;
+  }
+
+  .panel-head {
+    @apply flex items-start justify-between gap-3 border-b border-line px-4 py-3;
+  }
+
+  .panel-title {
+    @apply text-[13px] font-medium tracking-tight text-ink;
+  }
+
+  .panel-note {
+    @apply mt-0.5 text-[11px] leading-relaxed text-ink-muted;
+  }
+
+  /* 小号英文/技术标签 */
+  .eyebrow {
+    @apply font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint;
+  }
+
+  /* 技术标识（IP / PID / 路径 / 规则 ID / 批次 ID）统一等宽 + 等宽数字 */
+  .mono {
+    @apply font-mono tabular-nums;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-line px-1.5 py-0.5 font-mono text-[11px] leading-none text-ink-muted;
+  }
+
+  .btn {
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-surface px-2.5 py-1.5 text-[12px] leading-none text-ink-muted transition-colors hover:border-line-strong hover:text-ink disabled:cursor-not-allowed disabled:hover:border-line disabled:hover:text-ink-muted;
+  }
+
+  .btn-primary {
+    @apply border-info/40 bg-info/10 text-info hover:border-info/60 hover:bg-info/15 hover:text-info disabled:opacity-50 disabled:hover:border-info/40 disabled:hover:bg-info/10 disabled:hover:text-info;
+  }
+
+  .btn-active {
+    @apply border-info/40 bg-info/10 text-info hover:border-info/60 hover:text-info disabled:hover:border-info/40 disabled:hover:bg-info/10 disabled:hover:text-info;
+  }
+
+  .field {
+    @apply w-full rounded-md border border-line bg-canvas px-3 py-1.5 text-[13px] text-ink placeholder:text-ink-faint disabled:cursor-not-allowed;
+  }
+
+  .code-block {
+    @apply overflow-x-auto rounded-md border border-line bg-canvas px-3 py-2.5 font-mono text-[11px] leading-relaxed text-ink-muted;
+  }
+
+  .table-head {
+    @apply whitespace-nowrap px-3 py-2 text-left text-[11px] font-medium text-ink-faint;
+  }
+
+  .table-cell {
+    @apply whitespace-nowrap px-3 py-2.5 align-middle text-[12px] text-ink;
+  }
+}

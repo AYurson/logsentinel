@@ -20,9 +20,10 @@ frontend/node_modules/
 frontend/dist/
 backend/static/
 
-# OS / IDE
+# OS / IDE / Agent Tools
 .DS_Store
 .vscode/
 .idea/
+.rivet/
 *.log
 !datasets/**/*.log

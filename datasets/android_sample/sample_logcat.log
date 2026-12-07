@@ -1,0 +1,42 @@
+--------- beginning of system
+12-02 03:40:58.104  3412  3450 I ActivityManager: Start proc 8871:com.android.settings/1000 for pre-startup
+12-02 03:40:58.217  3412  3455 I PowerManagerService: Going to sleep due to timeout (uid=1000, screenOffTimeout=60000)
+12-02 03:40:58.229  3412  3455 D PowerManagerService: Release wakelock: *wakelocks*, package=com.android.server.wifi
+12-02 03:40:59.014  3412  3489 I DisplayManagerService: Display device changed state: "Built-in Screen", OFF
+12-02 03:40:59.331  5120  5120 E BatteryStatsService: Unable to open /sys/class/power_supply/battery/current_now: No such file
+12-02 03:41:00.112  3412  3512 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.SCREEN_OFF } to com.example.updater
+12-02 03:41:01.047  3412  3417 I system_server: Background concurrent copying GC freed 9214(1MB) AllocSpace objects
+12-02 03:41:02.233  5288  5301 I Zygote  : Process zygote_main spawn completed (pid 8902, zygote 1, targetSdk 34)
+12-02 03:41:03.118  3412  3449 I NotificationService: enqueueNotification: 0|com.shadow.flashlight|1001|null|10231
+12-02 03:41:03.125  3412  3449 D JobScheduler.Quota: Processing event 1 for package com.shadow.flashlight
+12-02 03:41:04.009  3412  3456 I WindowManager: Screen frozen for 1ms due to display state change
+12-02 03:41:05.664  2100  2118 D SurfaceFlinger: Setting power mode 0 on display 461982733310
+12-02 03:41:06.001  3412  3460 W UsageStatsService: User [0] com.shadow.flashlight has no interactive events in 6h
+12-02 03:41:06.214  8902  8902 I chromium: [INFO:chrome_renderer.cc] prerender idle flush for com.shadow.flashlight
+12-02 03:41:06.887  3412  3450 D ActivityManager: freezing com.example.launcher
+12-02 03:41:07.012  3412  3450 E PermissionManager: Checking android.permission.CAMERA for package=com.shadow.flashlight uid=10231 granted=true flags=SYSTEM
+12-02 03:41:07.018  3412  3450 W AppOps : startOperation: package=com.shadow.flashlight uid=10231 op=CAMERA mode=ALLOWING while-in-use=false (background)
+12-02 03:41:07.034  3412  3450 I AppOps : noteOperation: package=com.shadow.flashlight uid=10231 op=CAMERA access=SUCCEED duration=1ms
+12-02 03:41:07.221  4021  4035 I CameraService: open: camera_id=0 client=ProcessRecord{88f2a1 8920:com.shadow.flashlight/u0a231}
+12-02 03:41:07.248  4021  4035 E Camera3-Device: Camera 0: setPreviewWindow: device opened while screen OFF by background app
+12-02 03:41:08.003  3412  3478 V AlarmManager: sending alarm WakeupAlarm{58884da type 2 com.shadow.flashlight}
+12-02 03:41:08.412  8920  8932 D MediaProvider: Calling uid: 10231 (com.shadow.flashlight) provider uid: 10049
+12-02 03:41:08.420  3412  3455 E PermissionManager: Checking android.permission.READ_CONTACTS for package=com.shadow.flashlight uid=10231 granted=true flags=SYSTEM
+12-02 03:41:08.427  3412  3455 W AppOps : startOperation: package=com.shadow.flashlight uid=10231 op=READ_CONTACTS mode=ALLOWING while-in-use=false (background)
+12-02 03:41:08.512  9011  9024 D ContactsProvider: query accounts, callingPackage=com.shadow.flashlight, selection=null
+12-02 03:41:08.530  3412  3455 I AppOps : noteOperation: package=com.shadow.flashlight uid=10231 op=READ_CONTACTS access=SUCCEED duration=103ms rows=214
+12-02 03:41:09.017  3412  3455 W AppOps : finishOperation: package=com.shadow.flashlight uid=10231 op=CAMERA rejected=none duration=2005ms
+12-02 03:41:09.884  3412  3490 I JobScheduler: JOB completed #1000020/com.shadow.flashlight, time=3113ms
+12-02 03:41:10.203  4021  4035 I CameraService: disconnect: camera_id=0 client=com.shadow.flashlight (silent release)
+12-02 03:41:11.551  3412  3449 I NotificationService: cancel notification: 0|com.shadow.flashlight|1001 (foreground hint removed)
+12-02 03:41:12.067  3412  3456 D ActivityManager: sync unfrozen 0 processes for user 0
+12-02 03:41:12.884  5120  5148 D BatteryExternalStatsWorker: modem battery data not available for radio0
+12-02 03:41:13.201  3412  3450 W ActivityManager: Scheduling restart of crashed service com.example.sync/.SyncService in 10000ms
+12-02 03:41:13.744  2065  2065 I wificond : scan results delivered, bss_count=14
+12-02 03:41:14.302  3412  3461 D WifiService: startScan called by uid=10212 package=com.example.map
+12-02 03:41:15.076  3412  3450 I Telecom : EventLog: VIDEONOTE: camera use detected for package com.shadow.flashlight
+12-02 03:41:15.664  8871  8885 I SettingsProvider: secure setting name=screen_off_timeout updated by com.android.settings
+12-02 03:41:16.208  3412  3455 D SntpClient: round trip 42ms, clock offset 213ms
+12-02 03:41:17.001  3412  3489 I AudioService: playback on uid 10350 package com.music.player, usage=MEDIA
+12-02 03:41:17.556  3412  3456 W AppOps : finishOperation: package=com.shadow.flashlight uid=10231 op=READ_CONTACTS rejected=none duration=9133ms
+12-02 03:41:18.102  3412  3449 V LocationManagerService: provider gps disabled, no active requests

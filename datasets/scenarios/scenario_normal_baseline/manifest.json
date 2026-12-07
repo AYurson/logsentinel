@@ -1,0 +1,13 @@
+{
+  "scenario_id": "scenario_normal_baseline",
+  "title": "正常运维基线（零误报验证）",
+  "description": "正常 sshd 密钥登录、普通 sudo apt update、sshd 读取主机密钥（白名单排除）、仅 2 次间隔数小时的零散输错密码（未达爆破阈值），预期不产生任何安全或隐私告警。",
+  "expected_alerts": [],
+  "expected_incidents": 0,
+  "line_counts": {
+    "auth.log": 100,
+    "syslog": 120,
+    "audit.log": 80,
+    "total": 300
+  }
+}

@@ -1,0 +1,130 @@
+Dec  2 00:07:52 ubuntu-soc dbus-daemon[620]: action 'resume' begin
+Dec  2 00:13:58 ubuntu-soc NetworkManager[612]: <info> device (ens33): DHCPv4 lease renewed: 10.0.0.167
+Dec  2 00:19:21 ubuntu-soc systemd[1]: Started man-db.service - man-db timer run.
+Dec  2 00:19:33 ubuntu-soc systemd[1]: Started e2scrub_all.service - e2scrub_all timer run.
+Dec  2 00:21:32 ubuntu-soc systemd[1]: Starting Daily apt download activities...
+Dec  2 00:22:00 ubuntu-soc CRON[24219]: (root) CMD (/usr/lib/php/sessionclean)
+Dec  2 00:22:41 ubuntu-soc snapd[833]: storehelpers.go:733: cannot refresh "snap-86": no updates available
+Dec  2 00:27:29 ubuntu-soc kernel: audit: rate limit exceeded (129 events)
+Dec  2 00:27:53 ubuntu-soc systemd[1]: Started fwupd-refresh.service - fwupd-refresh timer run.
+Dec  2 00:29:42 ubuntu-soc systemd[1]: Started man-db.service - man-db timer run.
+Dec  2 00:32:36 ubuntu-soc systemd[1]: Started man-db.service - man-db timer run.
+Dec  2 00:35:15 ubuntu-soc kernel: audit: rate limit exceeded (630 events)
+Dec  2 00:40:54 ubuntu-soc systemd[1]: Started e2scrub_all.service - e2scrub_all timer run.
+Dec  2 00:45:09 ubuntu-soc systemd[1]: Started e2scrub_all.service - e2scrub_all timer run.
+Dec  2 00:45:16 ubuntu-soc CRON[23048]: (root) CMD (backup-run --volume /srv/backup --quiet)
+Dec  2 00:45:26 ubuntu-soc systemd[1]: Starting Daily apt download activities...
+Dec  2 00:45:30 ubuntu-soc systemd[1]: Starting Daily apt download activities...
+Dec  2 00:46:59 ubuntu-soc snapd[833]: storehelpers.go:733: cannot refresh "snap-67": no updates available
+Dec  2 00:49:21 ubuntu-soc CRON[10672]: (root) CMD (/usr/lib/php/sessionclean)
+Dec  2 00:49:34 ubuntu-soc systemd[1]: Started logrotate.service - logrotate timer run.
+Dec  2 00:54:10 ubuntu-soc polkitd[646]: action 'resume' begin
+Dec  2 00:56:01 ubuntu-soc systemd[1]: Starting Daily apt download activities...
+Dec  2 00:57:52 ubuntu-soc CRON[30316]: (root) CMD (fstrim -v /)
+Dec  2 01:01:01 ubuntu-soc NetworkManager[612]: <info> device (ens33): DHCPv4 lease renewed: 10.0.0.152
+Dec  2 01:02:59 ubuntu-soc systemd[1]: Started e2scrub_all.service - e2scrub_all timer run.
+Dec  2 01:03:42 ubuntu-soc systemd[1]: Started fwupd-refresh.service - fwupd-refresh timer run.
+Dec  2 01:09:18 ubuntu-soc CRON[25069]: (root) CMD (backup-run --volume /srv/backup --quiet)
+Dec  2 01:11:16 ubuntu-soc dbus-daemon[905]: Lost connection to client (uid=1000)
+Dec  2 01:11:54 ubuntu-soc CRON[6616]: (root) CMD (/usr/sbin/logrotate /etc/logrotate.conf)
+Dec  2 01:13:05 ubuntu-soc systemd[1]: Started apt-daily.service - apt-daily timer run.
+Dec  2 01:15:52 ubuntu-soc snapd[833]: storehelpers.go:733: cannot refresh "snap-11": no updates available
+Dec  2 01:18:38 ubuntu-soc CRON[3211]: (root) CMD (fstrim -v /)
+Dec  2 01:20:35 ubuntu-soc kernel: audit: rate limit exceeded (153 events)
+Dec  2 01:24:45 ubuntu-soc CRON[29189]: (root) CMD (backup-run --volume /srv/backup --quiet)
+Dec  2 01:26:39 ubuntu-soc systemd[1]: Starting Daily apt download activities...
+Dec  2 01:28:34 ubuntu-soc systemd[1]: Started apt-daily.service - apt-daily timer run.
+Dec  2 01:29:12 ubuntu-soc CRON[25613]: (root) CMD (/usr/lib/php/sessionclean)
+Dec  2 01:32:01 ubuntu-soc systemd[1]: Starting Daily apt download activities...
+Dec  2 01:33:30 ubuntu-soc kernel: audit: rate limit exceeded (920 events)
+Dec  2 01:35:24 ubuntu-soc systemd-timesyncd[701]: Contacted time server 91.189.91.157:123 (ntp.ubuntu.com).
+Dec  2 01:37:05 ubuntu-soc snapd[833]: storehelpers.go:733: cannot refresh "snap-74": no updates available
+Dec  2 01:40:04 ubuntu-soc systemd-timesyncd[701]: Contacted time server 91.189.91.157:123 (ntp.ubuntu.com).
+Dec  2 01:43:33 ubuntu-soc systemd[1]: Starting Daily apt download activities...
+Dec  2 01:44:22 ubuntu-soc systemd-timesyncd[701]: Contacted time server 91.189.91.157:123 (ntp.ubuntu.com).
+Dec  2 01:51:18 ubuntu-soc systemd[1]: Started fwupd-refresh.service - fwupd-refresh timer run.
+Dec  2 01:52:12 ubuntu-soc NetworkManager[612]: <info> device (ens33): DHCPv4 lease renewed: 10.0.0.161
+Dec  2 01:56:25 ubuntu-soc systemd[1]: Started apt-daily.service - apt-daily timer run.
+Dec  2 02:00:07 ubuntu-soc systemd-timesyncd[701]: Contacted time server 91.189.91.158:123 (ntp.ubuntu.com).
+Dec  2 02:02:29 ubuntu-soc snapd[833]: storehelpers.go:733: cannot refresh "snap-6": no updates available
+Dec  2 02:06:15 ubuntu-soc kernel: audit: rate limit exceeded (457 events)
+Dec  2 02:14:46 ubuntu-soc systemd[1]: Started logrotate.service - logrotate timer run.
+Dec  2 02:15:13 ubuntu-soc systemd[1]: Started man-db.service - man-db timer run.
+Dec  2 02:16:41 ubuntu-soc systemd-timesyncd[701]: Contacted time server 91.189.91.157:123 (ntp.ubuntu.com).
+Dec  2 02:17:07 ubuntu-soc NetworkManager[612]: <info> device (ens33): DHCPv4 lease renewed: 10.0.0.94
+Dec  2 02:21:19 ubuntu-soc dbus-daemon[590]: Initializing engine...
+Dec  2 02:30:01 ubuntu-soc CRON[9138]: (root) CMD (/usr/local/bin/media-syncd --daemon --quiet)
+Dec  2 02:30:02 ubuntu-soc media-syncd[9142]: sync engine initialised (pid 9142)
+Dec  2 02:30:40 ubuntu-soc media-syncd[9142]: capture session started: /dev/video0
+Dec  2 02:33:58 ubuntu-soc systemd[1]: Starting Daily apt download activities...
+Dec  2 02:34:53 ubuntu-soc CRON[22133]: (root) CMD (backup-run --volume /srv/backup --quiet)
+Dec  2 02:37:45 ubuntu-soc kernel: audit: rate limit exceeded (738 events)
+Dec  2 02:38:53 ubuntu-soc systemd-timesyncd[701]: Contacted time server 91.189.91.158:123 (ntp.ubuntu.com).
+Dec  2 02:40:07 ubuntu-soc kernel: audit: rate limit exceeded (356 events)
+Dec  2 02:43:11 ubuntu-soc NetworkManager[612]: <info> device (ens33): DHCPv4 lease renewed: 10.0.0.97
+Dec  2 02:43:34 ubuntu-soc dbus-daemon[1126]: Initializing engine...
+Dec  2 02:45:15 ubuntu-soc CRON[31025]: (root) CMD (/usr/sbin/logrotate /etc/logrotate.conf)
+Dec  2 02:46:27 ubuntu-soc systemd[1]: Started man-db.service - man-db timer run.
+Dec  2 02:53:30 ubuntu-soc systemd[1]: Starting Daily apt download activities...
+Dec  2 02:55:42 ubuntu-soc kernel: audit: rate limit exceeded (426 events)
+Dec  2 02:59:02 ubuntu-soc polkitd[743]: Initializing engine...
+Dec  2 03:00:25 ubuntu-soc CRON[23657]: (root) CMD (backup-run --volume /srv/backup --quiet)
+Dec  2 03:01:12 ubuntu-soc dbus-daemon[931]: action 'resume' begin
+Dec  2 03:03:49 ubuntu-soc polkitd[594]: action 'resume' begin
+Dec  2 03:06:16 ubuntu-soc CRON[16318]: (root) CMD (backup-run --volume /srv/backup --quiet)
+Dec  2 03:06:35 ubuntu-soc CRON[19891]: (root) CMD (backup-run --volume /srv/backup --quiet)
+Dec  2 03:09:23 ubuntu-soc kernel: audit: rate limit exceeded (677 events)
+Dec  2 03:09:53 ubuntu-soc kernel: audit: rate limit exceeded (279 events)
+Dec  2 03:10:09 ubuntu-soc rsyslogd[909]: Initializing engine...
+Dec  2 03:13:37 ubuntu-soc dbus-daemon[927]: action 'resume' begin
+Dec  2 03:14:44 ubuntu-soc NetworkManager[612]: <info> device (ens33): DHCPv4 lease renewed: 10.0.0.160
+Dec  2 03:19:57 ubuntu-soc kernel: audit: rate limit exceeded (148 events)
+Dec  2 03:20:01 ubuntu-soc systemd-timesyncd[701]: Contacted time server 91.189.91.158:123 (ntp.ubuntu.com).
+Dec  2 03:21:56 ubuntu-soc CRON[19828]: (root) CMD (/usr/lib/php/sessionclean)
+Dec  2 03:24:45 ubuntu-soc systemd-timesyncd[701]: Contacted time server 91.189.91.158:123 (ntp.ubuntu.com).
+Dec  2 03:25:03 ubuntu-soc systemd[1]: Started man-db.service - man-db timer run.
+Dec  2 03:25:24 ubuntu-soc systemd[1]: Started fwupd-refresh.service - fwupd-refresh timer run.
+Dec  2 03:25:37 ubuntu-soc polkitd[484]: action 'resume' begin
+Dec  2 03:26:28 ubuntu-soc systemd[1]: Starting Daily apt download activities...
+Dec  2 03:30:44 ubuntu-soc CRON[29241]: (root) CMD (/usr/sbin/logrotate /etc/logrotate.conf)
+Dec  2 03:36:17 ubuntu-soc rsyslogd[416]: Initializing engine...
+Dec  2 03:38:14 ubuntu-soc kernel: audit: rate limit exceeded (144 events)
+Dec  2 03:43:27 ubuntu-soc systemd-timesyncd[701]: Contacted time server 91.189.91.158:123 (ntp.ubuntu.com).
+Dec  2 03:46:50 ubuntu-soc systemd[1]: Started apt-daily.service - apt-daily timer run.
+Dec  2 03:49:23 ubuntu-soc systemd[1]: Started apt-daily.service - apt-daily timer run.
+Dec  2 03:52:30 ubuntu-soc CRON[19153]: (root) CMD (cd / && run-parts --report /etc/cron.hourly)
+Dec  2 03:53:21 ubuntu-soc CRON[28656]: (root) CMD (/usr/sbin/logrotate /etc/logrotate.conf)
+Dec  2 03:56:50 ubuntu-soc CRON[28946]: (root) CMD (/usr/lib/php/sessionclean)
+Dec  2 03:57:42 ubuntu-soc CRON[13519]: (root) CMD (fstrim -v /)
+Dec  2 03:59:25 ubuntu-soc CRON[9882]: (root) CMD (backup-run --volume /srv/backup --quiet)
+Dec  2 04:01:16 ubuntu-soc systemd[1]: Starting Daily apt download activities...
+Dec  2 04:02:32 ubuntu-soc CRON[4458]: (root) CMD (cd / && run-parts --report /etc/cron.hourly)
+Dec  2 04:04:18 ubuntu-soc CRON[9733]: (root) CMD (cd / && run-parts --report /etc/cron.hourly)
+Dec  2 04:05:04 ubuntu-soc systemd[1]: Started e2scrub_all.service - e2scrub_all timer run.
+Dec  2 04:05:37 ubuntu-soc systemd[1]: Starting Daily apt download activities...
+Dec  2 04:07:35 ubuntu-soc snapd[833]: storehelpers.go:733: cannot refresh "snap-96": no updates available
+Dec  2 04:08:05 ubuntu-soc polkitd[1083]: action 'resume' begin
+Dec  2 04:08:43 ubuntu-soc CRON[11357]: (root) CMD (/usr/lib/php/sessionclean)
+Dec  2 04:09:11 ubuntu-soc CRON[22147]: (root) CMD (backup-run --volume /srv/backup --quiet)
+Dec  2 04:10:10 ubuntu-soc CRON[12140]: (root) CMD (/usr/sbin/logrotate /etc/logrotate.conf)
+Dec  2 04:10:43 ubuntu-soc rsyslogd[1181]: action 'resume' begin
+Dec  2 04:12:41 ubuntu-soc CRON[7179]: (root) CMD (cd / && run-parts --report /etc/cron.hourly)
+Dec  2 04:14:38 ubuntu-soc CRON[21553]: (root) CMD (fstrim -v /)
+Dec  2 04:18:44 ubuntu-soc rsyslogd[586]: Initializing engine...
+Dec  2 04:21:08 ubuntu-soc dbus-daemon[1094]: action 'resume' begin
+Dec  2 04:21:11 ubuntu-soc systemd[1]: Starting Daily apt download activities...
+Dec  2 04:22:00 ubuntu-soc systemd[1]: Started logrotate.service - logrotate timer run.
+Dec  2 04:23:01 ubuntu-soc NetworkManager[612]: <info> device (ens33): DHCPv4 lease renewed: 10.0.0.55
+Dec  2 04:23:32 ubuntu-soc CRON[11375]: (root) CMD (/usr/sbin/logrotate /etc/logrotate.conf)
+Dec  2 04:27:27 ubuntu-soc kernel: audit: rate limit exceeded (667 events)
+Dec  2 04:28:45 ubuntu-soc CRON[11746]: (root) CMD (fstrim -v /)
+Dec  2 04:33:15 ubuntu-soc CRON[29945]: (root) CMD (/usr/sbin/logrotate /etc/logrotate.conf)
+Dec  2 04:37:32 ubuntu-soc systemd[1]: Starting Daily apt download activities...
+Dec  2 04:39:09 ubuntu-soc systemd[1]: Started e2scrub_all.service - e2scrub_all timer run.
+Dec  2 04:42:04 ubuntu-soc systemd-timesyncd[701]: Contacted time server 91.189.91.157:123 (ntp.ubuntu.com).
+Dec  2 04:45:21 ubuntu-soc CRON[5005]: (root) CMD (fstrim -v /)
+Dec  2 04:46:06 ubuntu-soc systemd[1]: Starting Daily apt download activities...
+Dec  2 04:46:28 ubuntu-soc systemd[1]: Started man-db.service - man-db timer run.
+Dec  2 04:47:32 ubuntu-soc systemd[1]: Started man-db.service - man-db timer run.
+Dec  2 04:52:05 ubuntu-soc systemd[1]: Started e2scrub_all.service - e2scrub_all timer run.
+Dec  2 04:53:14 ubuntu-soc systemd[1]: Started fwupd-refresh.service - fwupd-refresh timer run.

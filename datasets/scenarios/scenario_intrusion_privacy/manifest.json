@@ -1,0 +1,20 @@
+{
+  "scenario_id": "scenario_intrusion_privacy",
+  "title": "SSH 暴力破解入侵与隐私文件批量窃取",
+  "description": "外部 IP 185.220.101.45 在 2 分钟内对 alice 发起 12 次 SSH 爆破失败，第 13 次登录成功；随后 sudo cat /etc/shadow 提权探查，并以 python3 批量读取 /home/alice/.ssh/id_rsa 与 Documents 下 6 份私有文档（auditd 多行同 serial 记录）。",
+  "expected_alerts": [
+    "SEC-001",
+    "SEC-002",
+    "SEC-003",
+    "PRIV-001",
+    "PRIV-002",
+    "PRIV-004"
+  ],
+  "expected_incidents": 1,
+  "line_counts": {
+    "auth.log": 190,
+    "syslog": 150,
+    "audit.log": 110,
+    "total": 450
+  }
+}
