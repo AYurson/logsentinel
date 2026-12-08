@@ -149,7 +149,7 @@ export interface BatchSummary {
   completed_at: string | null;
 }
 
-export type RuleType = 'single' | 'threshold' | 'correlation';
+export type RuleType = 'single' | 'threshold' | 'sequence' | 'correlation';
 
 /** 单条规则的匹配条件（YAML `match` 段） */
 export interface RuleMatch {

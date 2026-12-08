@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+{#- LogSentinel 安全与隐私审计报告 · HTML 模板（自包含内联 CSS，屏幕深色 SOC / 打印白底）
+    上下文变量：title, generated_at, scope_label, security_score,
+    summary(total_events,total_alerts,security_alerts,privacy_alerts,total_incidents,high_severity_incidents),
+    batches, incidents[], standalone_alerts[] -#}
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<style>
+  :root {
+    --canvas: #090D16;
+    --card: #111827;
+    --border: #1F2937;
+    --text: #E5E7EB;
+    --muted: #94A3B8;
+    --sec-red: #F43F5E;
+    --sec-orange: #F97316;
+    --priv-purple: #A855F7;
+    --ok-green: #10B981;
+    --mono: "JetBrains Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--canvas);
+    color: var(--text);
+    font: 15px/1.7 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    padding: 32px 24px 64px;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+
+  /* ---------- 页眉 ---------- */
+  header.report-head {
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--sec-red);
+    background: linear-gradient(135deg, var(--card) 0%, #0D1424 100%);
+    border-radius: 12px;
+    padding: 28px 32px;
+    margin-bottom: 28px;
+  }
+  header.report-head h1 { font-size: 26px; letter-spacing: .5px; margin-bottom: 10px; }
+  .head-meta { display: flex; flex-wrap: wrap; gap: 10px 28px; color: var(--muted); font-size: 13px; }
+  .head-meta b { color: var(--text); font-weight: 600; }
+  .score-badge {
+    display: inline-flex; align-items: baseline; gap: 6px;
+    font-family: var(--mono); font-size: 30px; font-weight: 700;
+    color: var(--ok-green);
+  }
+  .score-badge.low { color: var(--sec-red); }
+  .score-badge.mid { color: var(--sec-orange); }
+  .score-badge small { font-size: 13px; color: var(--muted); font-weight: 400; }
+
+  /* ---------- KPI 卡片 ---------- */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-bottom: 28px; }
+  .kpi {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px 18px;
+  }
+  .kpi .num { font-family: var(--mono); font-size: 26px; font-weight: 700; }
+  .kpi .lbl { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .kpi.sec .num { color: var(--sec-red); }
+  .kpi.priv .num { color: var(--priv-purple); }
+  .kpi.warn .num { color: var(--sec-orange); }
+  .kpi.ok .num { color: var(--ok-green); }
+
+  /* ---------- 区块 ---------- */
+  section { margin-bottom: 34px; }
+  h2.sec-title {
+    font-size: 19px; margin-bottom: 14px; padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  h2.sec-title::before { content: "▍"; color: var(--sec-red); margin-right: 6px; }
+  .panel {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 22px 24px;
+  }
+  p + p { margin-top: 10px; }
+  .muted { color: var(--muted); }
+
+  /* ---------- 表格 ---------- */
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; white-space: nowrap; background: #0D1526; }
+  tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; font-family: var(--mono); }
+  code.inline { font-family: var(--mono); font-size: 12.5px; background: #0D1526; border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; }
+
+  /* ---------- 徽章 ---------- */
+  .badge {
+    display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .4px;
+    padding: 2px 10px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap;
+  }
+  .badge.critical { background: rgba(244,63,94,.16); color: var(--sec-red); border-color: var(--sec-red); }
+  .badge.high     { background: rgba(249,115,22,.16); color: var(--sec-orange); border-color: var(--sec-orange); }
+  .badge.medium   { background: rgba(250,204,21,.14); color: #FACC15; border-color: #CA8A04; }
+  .badge.low      { background: rgba(16,185,129,.14); color: var(--ok-green); border-color: var(--ok-green); }
+  .badge.info     { background: rgba(148,163,184,.14); color: var(--muted); border-color: var(--border); }
+  .badge.security { background: rgba(244,63,94,.12); color: var(--sec-red); border-color: rgba(244,63,94,.5); }
+  .badge.privacy  { background: rgba(168,85,247,.12); color: var(--priv-purple); border-color: rgba(168,85,247,.5); }
+  .badge.neutral  { background: rgba(148,163,184,.12); color: var(--muted); border-color: var(--border); }
+
+  /* ---------- Incident 卡片 ---------- */
+  article.incident {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 22px 24px; margin-bottom: 20px; break-inside: avoid; page-break-inside: avoid;
+  }
+  article.incident.domain-security { border-top: 3px solid var(--sec-red); }
+  article.incident.domain-privacy  { border-top: 3px solid var(--priv-purple); }
+  article.incident.domain-neutral  { border-top: 3px solid var(--muted); }
+  .inc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .inc-head h3 { font-size: 17px; margin-right: auto; }
+  .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 6px 24px; font-size: 13.5px; margin-bottom: 12px; }
+  .kv div { border-bottom: 1px dashed var(--border); padding: 4px 0; }
+  .kv span.k { color: var(--muted); margin-right: 8px; }
+  .stages { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 14px; }
+  .stage-chip {
+    font-family: var(--mono); font-size: 12px; padding: 3px 10px; border-radius: 6px;
+    background: #0D1526; border: 1px solid var(--border); color: var(--text);
+  }
+  .stage-arrow { color: var(--sec-orange); font-weight: 700; }
+  h4.sub { font-size: 14px; margin: 16px 0 8px; color: var(--text); }
+  h4.sub::before { content: "◆ "; color: var(--sec-orange); font-size: 11px; }
+  ul.alert-list { list-style: none; }
+  ul.alert-list li { padding: 7px 0; border-bottom: 1px dashed var(--border); font-size: 13.5px; }
+  ul.alert-list li:last-child { border-bottom: none; }
+  ol.remed { padding-left: 22px; font-size: 13.5px; }
+  ol.remed li { margin: 5px 0; }
+
+  /* ---------- 证据块 ---------- */
+  pre.evidence {
+    font-family: var(--mono); font-size: 12px; line-height: 1.65;
+    background: #05080F; color: #CBD5E1;
+    border: 1px solid var(--border); border-left: 3px solid var(--sec-orange);
+    border-radius: 8px; padding: 14px 16px;
+    overflow-x: auto; white-space: pre-wrap; word-break: break-all;
+  }
+  pre.evidence mark { background: rgba(249,115,22,.35); color: #FFEDD5; padding: 0 2px; border-radius: 2px; }
+  .analysis-md { font-size: 13.5px; background: #0D1526; border: 1px solid var(--border); border-radius: 8px; padding: 14px 18px; }
+
+  /* ---------- 零告警横幅 ---------- */
+  .baseline-ok {
+    border: 1px solid rgba(16,185,129,.5); background: rgba(16,185,129,.08);
+    border-left: 4px solid var(--ok-green); border-radius: 10px; padding: 20px 24px;
+  }
+  .baseline-ok h3 { color: var(--ok-green); font-size: 16px; margin-bottom: 8px; }
+
+  footer.report-foot {
+    margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--border);
+    color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  }
+
+  /* ---------- 打印 / 导出 PDF：切白底黑字 ---------- */
+  @media print {
+    :root { --canvas: #FFFFFF; --card: #FFFFFF; --border: #D1D5DB; --text: #111827; --muted: #4B5563; }
+    body { background: #fff; color: #111827; padding: 0; font-size: 12px; }
+    .wrap { max-width: none; }
+    header.report-head { background: #fff; border: 1px solid #D1D5DB; border-left: 4px solid var(--sec-red); border-radius: 0; padding: 16px 18px; }
+    .panel, article.incident { background: #fff; border-color: #D1D5DB; border-radius: 4px; box-shadow: none; }
+    th { background: #F3F4F6; }
+    td, th { border-bottom: 1px solid #E5E7EB; }
+    code.inline, .stage-chip, .analysis-md { background: #F3F4F6; color: #111827; border-color: #D1D5DB; }
+    pre.evidence { background: #F8FAFC; color: #1E293B; border-color: #D1D5DB; border-left-color: var(--sec-orange); }
+    pre.evidence mark { background: #FDE68A; color: #78350F; }
+    .badge.critical { color: #BE123C; border-color: #BE123C; background: #FFF1F2; }
+    .badge.high     { color: #C2410C; border-color: #C2410C; background: #FFF7ED; }
+    .badge.medium   { color: #A16207; border-color: #A16207; background: #FEFCE8; }
+    .badge.low, .baseline-ok h3, .score-badge { color: #047857; }
+    .badge.low { border-color: #047857; background: #ECFDF5; }
+    .badge.privacy { color: #7E22CE; border-color: #7E22CE; background: #FAF5FF; }
+    .baseline-ok { background: #ECFDF5; border-color: #A7F3D0; }
+    .kpi.sec .num { color: #BE123C; } .kpi.priv .num { color: #7E22CE; }
+    .kpi.warn .num { color: #C2410C; } .kpi.ok .num { color: #047857; }
+    section, article.incident { break-inside: avoid; page-break-inside: avoid; }
+    h2.sec-title { break-after: avoid; }
+    a { color: inherit; text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="report-head">
+  <h1>🛡️ {{ title }}</h1>
+  <div class="head-meta">
+    <div>报告范围：<b>{{ scope_label }}</b></div>
+    <div>生成时间（UTC）：<b>{{ generated_at }}</b></div>
+    {% if security_score is not none %}
+    <div style="margin-left:auto; text-align:right;">
+      <span class="score-badge {% if security_score >= 80 %}{% elif security_score >= 60 %}mid{% else %}low{% endif %}">
+        {{ security_score }}<small>/100 综合安全评分</small>
+      </span>
+    </div>
+    {% endif %}
+  </div>
+</header>
+
+<!-- ============ 总体结论 ============ -->
+<section>
+  <h2 class="sec-title">一、总体结论</h2>
+  {% if (summary.total_alerts | default(0)) == 0 and (summary.total_incidents | default(0)) == 0 %}
+  <div class="baseline-ok">
+    <h3>✅ 零告警安全基线结论</h3>
+    <p>本次审计覆盖 <b>{{ summary.total_events | default(0) }}</b> 条归一化日志事件，检测引擎与关联规则库
+    <b>未触发任何安全或隐私告警，亦未关联出任何 Incident</b>。</p>
+    <p class="muted">未发现暴力破解、提权、敏感文件越权访问等安全威胁迹象；未发现设备数据越权采集、剪贴板读取、
+    后台数据访问等隐私侵犯迹象。当前日志样本符合正常运维基线，判定为 <b>低风险（安全基线达标）</b>。
+    建议保持规则库在线，按周期复扫新批次日志。</p>
+  </div>
+  {% else %}
+  <div class="kpis">
+    <div class="kpi"><div class="num">{{ summary.total_events | default(0) }}</div><div class="lbl">归一化事件总数</div></div>
+    <div class="kpi warn"><div class="num">{{ summary.total_alerts | default(0) }}</div><div class="lbl">告警总数</div></div>
+    <div class="kpi sec"><div class="num">{{ summary.security_alerts | default(0) }}</div><div class="lbl">安全域告警</div></div>
+    <div class="kpi priv"><div class="num">{{ summary.privacy_alerts | default(0) }}</div><div class="lbl">隐私域告警</div></div>
+    <div class="kpi"><div class="num">{{ summary.total_incidents | default(0) }}</div><div class="lbl">关联事件 Incident</div></div>
+    <div class="kpi sec"><div class="num">{{ summary.high_severity_incidents | default(0) }}</div><div class="lbl">高危事件（high/critical）</div></div>
+  </div>
+  <div class="panel">
+    {% if summary.high_severity_incidents | default(0) > 0 %}
+    <p>存在 <b style="color:var(--sec-red)">{{ summary.high_severity_incidents }}</b> 起需要立即处置的高危事件，请优先查看下文事件详情与处置建议。</p>
+    {% elif summary.total_incidents | default(0) > 0 %}
+    <p>存在已关联成链的中低危事件，建议按各事件的处置与加固建议逐项闭环。</p>
+    {% else %}
+    <p>告警均为独立命中、尚未关联成链，建议结合上下文人工复核。</p>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+
+<!-- ============ 分析批次 ============ -->
+<section>
+  <h2 class="sec-title">二、分析批次</h2>
+  <div class="panel">
+    {% if batches and batches | length > 0 %}
+    <table>
+      <thead><tr>
+        <th>批次 ID</th><th>名称</th><th>模式</th><th>平台</th><th>状态</th>
+        <th class="num">事件数</th><th class="num">告警数</th><th>创建时间</th><th>完成时间</th>
+      </tr></thead>
+      <tbody>
+      {% for b in batches %}
+        <tr>
+          <td><code class="inline">{{ b.batch_id }}</code></td>
+          <td>{{ b.name }}</td>
+          <td>{{ b.mode }}</td>
+          <td>{{ b.platform }}</td>
+          <td>{{ b.status }}</td>
+          <td class="num">{{ b.total_events }}</td>
+          <td class="num">{{ b.total_alerts }}</td>
+          <td>{{ b.created_at }}</td>
+          <td>{{ b.completed_at | default('—', true) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">本报告未限定具体批次，统计范围为全部批次；无批次明细。</p>
+    {% endif %}
+  </div>
+</section>
+
+<!-- ============ Incident 详情 ============ -->
+<section>
+  <h2 class="sec-title">三、安全与隐私事件（Incident）</h2>
+  {% if incidents and incidents | length > 0 %}
+  {% for inc in incidents %}
+  <article class="incident domain-{{ inc.risk_domain | default('neutral') }}">
+    <div class="inc-head">
+      <h3>{{ loop.index }}. {{ inc.title }}</h3>
+      <span class="badge {{ inc.severity }}">{{ inc.severity | upper }}</span>
+      {% if inc.risk_domain == 'security' %}<span class="badge security">安全威胁</span>
+      {% elif inc.risk_domain == 'privacy' %}<span class="badge privacy">隐私侵犯</span>
+      {% else %}<span class="badge neutral">中性</span>{% endif %}
+    </div>
+    <div class="kv">
+      <div><span class="k">事件 ID</span><code class="inline">{{ inc.incident_id }}</code></div>
+      <div><span class="k">处置状态</span>{{ inc.status }}</div>
+      <div><span class="k">受影响主机</span><code class="inline">{{ inc.host }}</code></div>
+      <div><span class="k">研判来源</span>{{ inc.analysis_source | default('未研判', true) }}</div>
+      <div><span class="k">首次发现</span>{{ inc.first_seen }}</div>
+      <div><span class="k">最近活动</span>{{ inc.last_seen }}</div>
+    </div>
+    {% if inc.stages %}
+    <div class="stages">
+      {% for st in inc.stages %}
+      <span class="stage-chip">{{ st }}</span>{% if not loop.last %}<span class="stage-arrow">→</span>{% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+    <p><b>事件摘要：</b>{{ inc.summary }}</p>
+
+    {% if inc.analysis_markdown %}
+    <h4 class="sub">深度研判</h4>
+    <div class="analysis-md">{{ inc.analysis_markdown }}</div>
+    {% endif %}
+
+    {% if inc.alerts and inc.alerts | length > 0 %}
+    <h4 class="sub">关联告警（{{ inc.alerts | length }} 条）</h4>
+    <ul class="alert-list">
+      {% for a in inc.alerts %}
+      <li>
+        <span class="badge {{ a.severity }}">{{ a.severity }}</span>
+        <b>{{ a.title }}</b> — 主机 <code class="inline">{{ a.host }}</code>，
+        主体 <i>{{ a.actor_summary }}</i>，目标 <code class="inline">{{ a.target_summary }}</code>，
+        覆盖事件 {{ a.event_count }} 条（{{ a.first_seen }} ~ {{ a.last_seen }}）
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if inc.evidence and inc.evidence | length > 0 %}
+    <h4 class="sub">关键证据（原始日志摘录）</h4>
+    <pre class="evidence">{% for e in inc.evidence %}[{{ e.timestamp }}] L{{ e.line_number }} {{ e.raw_log }}{% if not loop.last %}
+{% endif %}{% endfor %}</pre>
+    {% endif %}
+
+    <h4 class="sub">处置与加固建议</h4>
+    {% if inc.remediations and inc.remediations | length > 0 %}
+    <ol class="remed">
+      {% for r in inc.remediations %}<li>{{ r }}</li>{% endfor %}
+    </ol>
+    {% else %}
+    <p class="muted">暂无规则内置建议，建议按事件摘要人工处置。</p>
+    {% endif %}
+  </article>
+  {% endfor %}
+  {% else %}
+  <div class="panel">
+    <p class="muted">本范围内未关联出任何 Incident。{% if (summary.total_alerts | default(0)) == 0 %} 结合零告警结果，符合安全基线结论。{% endif %}</p>
+  </div>
+  {% endif %}
+</section>
+
+<!-- ============ 独立告警 ============ -->
+<section>
+  <h2 class="sec-title">四、独立告警（未关联成链）</h2>
+  <div class="panel">
+    {% if standalone_alerts and standalone_alerts | length > 0 %}
+    <table>
+      <thead><tr>
+        <th>告警 ID</th><th>严重度</th><th>风险域</th><th>标题</th><th>主机</th><th>主体</th><th>目标</th><th>首次发现</th>
+      </tr></thead>
+      <tbody>
+      {% for a in standalone_alerts %}
+        <tr>
+          <td><code class="inline">{{ a.alert_id }}</code></td>
+          <td><span class="badge {{ a.severity }}">{{ a.severity }}</span></td>
+          <td><span class="badge {{ a.risk_domain }}">{{ '安全' if a.risk_domain == 'security' else ('隐私' if a.risk_domain == 'privacy' else '中性') }}</span></td>
+          <td>{{ a.title }}</td>
+          <td><code class="inline">{{ a.host }}</code></td>
+          <td>{{ a.actor_summary }}</td>
+          <td><code class="inline">{{ a.target_summary }}</code></td>
+          <td>{{ a.first_seen }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">无独立告警。</p>
+    {% endif %}
+  </div>
+</section>
+
+<footer class="report-foot">
+  <div>LogSentinel · 安全与隐私审计自动报告 · 时间字段均为 ISO-8601 UTC</div>
+  <div>生成于 {{ generated_at }}</div>
+</footer>
+
+</div>
+</body>
+</html>
