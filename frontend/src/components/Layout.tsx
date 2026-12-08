@@ -1,19 +1,25 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
+  ArrowRight,
   ChevronDown,
   FileSearch,
   LayoutDashboard,
   ListChecks,
   Menu,
+  Pause,
   Play,
   RefreshCw,
   ShieldAlert,
+  Square,
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import type { HealthResponse } from '../types/api';
+import { pauseReplay, resumeReplay, stopReplay } from '../api/client';
+import { useSoc } from '../context/SocContext';
+import type { StreamStatus } from '../context/SocContext';
+import type { BatchSummary, HealthResponse } from '../types/api';
 
 /* ------------------------------------------------------------------ */
 /* 导航与页面元信息                                                      */
@@ -62,10 +68,8 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
-const LINUX_SOURCES = ['auth', 'syslog', 'auditd'] as const;
-
 /* ------------------------------------------------------------------ */
-/* 后端健康探测与 SSE 连接状态                                           */
+/* 后端健康探测                                                         */
 /* ------------------------------------------------------------------ */
 
 type HealthStatus = 'checking' | 'online' | 'offline';
@@ -76,8 +80,6 @@ interface HealthState {
   /** 最近一次探测完成时间（epoch ms） */
   checkedAt: number | null;
 }
-
-type StreamStatus = 'idle' | 'connecting' | 'live' | 'unavailable';
 
 const HEALTH_POLL_MS = 15_000;
 
@@ -136,34 +138,7 @@ function useBackendHealth() {
     setRecheckToken((token) => token + 1);
   }, []);
 
-  return { ...state, rechecking, recheck, recheckToken };
-}
-
-/**
- * SSE 连接指示：后端在线后尝试订阅 `/api/v1/stream/events`。
- * Phase 1 该端点尚未实现，指示灯会如实显示「不可用」；Phase 3 上线后自动变为「实时」。
- */
-function useEventStream(healthStatus: HealthStatus, recheckToken: number): StreamStatus {
-  const [status, setStatus] = useState<StreamStatus>('idle');
-
-  useEffect(() => {
-    if (healthStatus !== 'online') {
-      setStatus('idle');
-      return;
-    }
-
-    setStatus('connecting');
-    const source = new EventSource('/api/v1/stream/events');
-    source.onopen = () => setStatus('live');
-    source.onerror = () => {
-      source.close();
-      setStatus('unavailable');
-    };
-
-    return () => source.close();
-  }, [healthStatus, recheckToken]);
-
-  return status;
+  return { ...state, rechecking, recheck };
 }
 
 const HEALTH_META: Record<HealthStatus, { label: string; dot: string; text: string; hint: string }> = {
@@ -187,13 +162,8 @@ const HEALTH_META: Record<HealthStatus, { label: string; dot: string; text: stri
   },
 };
 
+/** SSE 指示灯：状态由 SocContext 的长连接给出（live 翠绿脉冲 / connecting 青蓝 / unavailable 琥珀）。 */
 const STREAM_META: Record<StreamStatus, { label: string; dot: string; text: string; hint: string }> = {
-  idle: {
-    label: '未连接',
-    dot: 'bg-ink-faint',
-    text: 'text-ink-muted',
-    hint: '后端离线，未建立 SSE 连接',
-  },
   connecting: {
     label: '连接中',
     dot: 'bg-info',
@@ -210,8 +180,22 @@ const STREAM_META: Record<StreamStatus, { label: string; dot: string; text: stri
     label: '不可用',
     dot: 'bg-caution',
     text: 'text-caution',
-    hint: '后端在线，但 /api/v1/stream/events 尚未提供（Phase 3 上线）',
+    hint: 'SSE 暂不可用，后台按退避自动重连；REST 查询不受影响',
   },
+};
+
+const BATCH_MODE_LABEL: Record<BatchSummary['mode'], string> = {
+  upload: '上传',
+  replay: '回放',
+  push: '推送',
+};
+
+const BATCH_STATUS_META: Record<BatchSummary['status'], { label: string; dot: string }> = {
+  pending: { label: '排队中', dot: 'bg-ink-faint' },
+  running: { label: '运行中', dot: 'bg-info' },
+  completed: { label: '已完成', dot: 'bg-baseline' },
+  failed: { label: '失败', dot: 'bg-security-critical' },
+  stopped: { label: '已停止', dot: 'bg-ink-muted' },
 };
 
 /* ------------------------------------------------------------------ */
@@ -267,6 +251,462 @@ function formatClock(epochMs: number): string {
   return new Date(epochMs).toLocaleTimeString('zh-CN', { hour12: false });
 }
 
+function formatCount(value: number): string {
+  return Number.isFinite(value) ? Math.round(value).toLocaleString('en-US') : '0';
+}
+
+/** 批次创建时间：只展示到分钟，完整 ISO 值放在 title 里。 */
+function formatTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* 顶部状态条：批次选择器                                                */
+/* ------------------------------------------------------------------ */
+
+function BatchSelector() {
+  const { selectedBatchId, setSelectedBatchId, batches, batchesLoading, refreshBatches } = useSoc();
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const selected = useMemo(
+    () => batches.find((batch) => batch.batch_id === selectedBatchId) ?? null,
+    [batches, selectedBatchId],
+  );
+
+  const totals = useMemo(
+    () =>
+      batches.reduce(
+        (acc, batch) => ({
+          events: acc.events + batch.total_events,
+          alerts: acc.alerts + batch.total_alerts,
+        }),
+        { events: 0, alerts: 0 },
+      ),
+    [batches],
+  );
+
+  // 点击面板外或按 Esc 收起
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  const triggerLabel = selected ? selected.name : '全部批次';
+  const triggerTitle = selected
+    ? `${selected.name} · 事件 ${formatCount(selected.total_events)} · 告警 ${formatCount(selected.total_alerts)}`
+    : `全部批次（共 ${batches.length} 个）· 事件 ${formatCount(totals.events)} · 告警 ${formatCount(totals.alerts)}`;
+
+  const select = (batchId: string | null) => {
+    setSelectedBatchId(batchId);
+    setOpen(false);
+  };
+
+  return (
+    <div ref={containerRef} className="relative flex items-center gap-1">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        title={triggerTitle}
+        className="flex max-w-[200px] items-center gap-1.5 rounded border border-line bg-surface px-2 py-1 text-[12px] text-ink transition-colors hover:border-line-strong xl:max-w-[260px]"
+      >
+        <span className="truncate">{triggerLabel}</span>
+        <ChevronDown
+          className={`h-3 w-3 shrink-0 text-ink-faint transition-transform ${open ? 'rotate-180' : ''}`}
+          aria-hidden="true"
+        />
+      </button>
+
+      <button
+        type="button"
+        onClick={() => void refreshBatches()}
+        className="rounded p-1 text-ink-faint transition-colors hover:text-ink"
+        aria-label="刷新批次列表"
+        title="刷新批次列表（GET /api/v1/batches）"
+      >
+        <RefreshCw
+          className={`h-3.5 w-3.5 ${batchesLoading ? 'animate-spin' : ''}`}
+          aria-hidden="true"
+        />
+      </button>
+
+      {open && (
+        <div
+          className="absolute right-0 top-full z-30 mt-1 w-[320px] overflow-hidden rounded-md border border-line-strong bg-surface-raised sm:w-[360px]"
+          role="listbox"
+          aria-label="分析批次"
+        >
+          <div className="flex items-center justify-between border-b border-line px-3 py-2">
+            <span className="eyebrow">分析批次</span>
+            <span className="mono text-[10px] text-ink-faint">
+              {batchesLoading ? '刷新中…' : `${batches.length} 个历史批次`}
+            </span>
+          </div>
+
+          <div className="max-h-[320px] overflow-y-auto">
+            <button
+              type="button"
+              role="option"
+              aria-selected={selectedBatchId === null}
+              onClick={() => select(null)}
+              className={`flex w-full flex-col gap-1 border-b border-line px-3 py-2 text-left transition-colors ${
+                selectedBatchId === null ? 'bg-surface' : 'hover:bg-surface/60'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span className="truncate text-[12px] text-ink">全部批次</span>
+                {selectedBatchId === null && (
+                  <span className="mono ml-auto shrink-0 text-[10px] text-info">当前</span>
+                )}
+              </div>
+              <div className="mono flex items-center gap-3 text-[11px] text-ink-muted">
+                <span>事件 {formatCount(totals.events)}</span>
+                <span>告警 {formatCount(totals.alerts)}</span>
+                <span className="ml-auto text-[10px] text-ink-faint">{batches.length} 个</span>
+              </div>
+            </button>
+
+            {batches.length === 0 ? (
+              <div className="px-3 py-4">
+                <p className="text-[12px] text-ink-muted">
+                  {batchesLoading ? '正在读取批次列表…' : '暂无历史批次'}
+                </p>
+                {!batchesLoading && (
+                  <Link
+                    to="/ingest"
+                    onClick={() => setOpen(false)}
+                    className="mt-2 inline-flex items-center gap-1 text-[11px] text-info hover:underline"
+                  >
+                    前往日志接入启动剧本回放
+                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  </Link>
+                )}
+              </div>
+            ) : (
+              batches.map((batch) => {
+                const isSelected = batch.batch_id === selectedBatchId;
+                const status = BATCH_STATUS_META[batch.status];
+                return (
+                  <button
+                    key={batch.batch_id}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => select(batch.batch_id)}
+                    title={batch.batch_id}
+                    className={`flex w-full flex-col gap-1 border-b border-line px-3 py-2 text-left transition-colors last:border-b-0 ${
+                      isSelected ? 'bg-surface' : 'hover:bg-surface/60'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${status.dot}`}
+                        title={status.label}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate text-[12px] text-ink">{batch.name}</span>
+                      {isSelected && (
+                        <span className="mono ml-auto shrink-0 text-[10px] text-info">当前</span>
+                      )}
+                      <span
+                        className={`mono shrink-0 text-[10px] text-ink-faint ${isSelected ? '' : 'ml-auto'}`}
+                      >
+                        {BATCH_MODE_LABEL[batch.mode]}
+                      </span>
+                    </div>
+                    <div className="mono flex items-center gap-3 pl-3.5 text-[11px] text-ink-muted">
+                      <span className="text-[10px] text-ink-faint">{batch.batch_id.slice(0, 8)}</span>
+                      <span>事件 {formatCount(batch.total_events)}</span>
+                      <span>告警 {formatCount(batch.total_alerts)}</span>
+                      <span className="ml-auto text-[10px] text-ink-faint">
+                        {formatTimestamp(batch.created_at)}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 实时回放控制条                                                       */
+/* ------------------------------------------------------------------ */
+
+type ReplayAction = 'pause' | 'resume' | 'stop';
+
+function ReplayControlBar() {
+  const { activeReplay, setActiveReplay, replayProgress } = useSoc();
+  const [pending, setPending] = useState<ReplayAction | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const sessionId = activeReplay?.session_id ?? null;
+
+  // 切换会话时清掉上一场的操作态与错误提示
+  useEffect(() => {
+    setPending(null);
+    setError(null);
+  }, [sessionId]);
+
+  const isRunning = activeReplay?.status === 'running';
+  const isPaused = activeReplay?.status === 'paused';
+
+  if (!activeReplay || (!isRunning && !isPaused)) return null;
+
+  const progress =
+    replayProgress && replayProgress.session_id === activeReplay.session_id ? replayProgress : null;
+  const processed = progress?.processed_lines ?? activeReplay.processed_lines;
+  const total = progress?.total_lines ?? activeReplay.total_lines;
+  const percent = total > 0 ? Math.min(100, (processed / total) * 100) : 0;
+
+  const run = async (action: ReplayAction) => {
+    setPending(action);
+    setError(null);
+    try {
+      const session =
+        action === 'pause'
+          ? await pauseReplay(activeReplay.session_id)
+          : action === 'resume'
+            ? await resumeReplay(activeReplay.session_id)
+            : await stopReplay(activeReplay.session_id);
+      setActiveReplay(session);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '回放控制失败，请查看后端日志');
+    } finally {
+      setPending(null);
+    }
+  };
+
+  return (
+    <div
+      className="border-b border-line bg-surface px-4 py-2 lg:px-6"
+      role="region"
+      aria-label="实时回放控制"
+    >
+      <div className="mx-auto flex w-full max-w-[1680px] flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex items-center gap-2">
+          <Lamp tone={isRunning ? 'bg-info' : 'bg-ink-faint'} pulse={isRunning} />
+          <span className="text-[12px] text-ink">{isRunning ? '实时回放中' : '回放已暂停'}</span>
+          <span className="mono hidden text-[11px] text-ink-faint sm:inline">
+            {activeReplay.scenario_id}
+          </span>
+          <span className="chip">
+            {activeReplay.speed === 0 ? '极速' : `×${activeReplay.speed}`}
+          </span>
+        </div>
+
+        <div className="flex min-w-[220px] flex-1 items-center gap-3">
+          <div
+            className="h-1 flex-1 overflow-hidden rounded-full bg-line"
+            role="progressbar"
+            aria-label="回放进度"
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={processed}
+          >
+            <div
+              className={`h-full rounded-full transition-[width] duration-300 ${
+                isRunning ? 'bg-info' : 'bg-ink-muted'
+              }`}
+              style={{ width: `${percent}%` }}
+            />
+          </div>
+          <span className="mono shrink-0 text-[11px] text-ink-muted">
+            {formatCount(processed)} / {formatCount(total)} 行
+          </span>
+          <span className="mono hidden shrink-0 text-[11px] text-ink-faint md:inline">
+            {percent.toFixed(0)}%
+          </span>
+        </div>
+
+        {progress && (
+          <span className="mono hidden shrink-0 text-[11px] text-ink-faint xl:inline">
+            事件 {formatCount(progress.total_events)} · 告警 {formatCount(progress.total_alerts)}
+          </span>
+        )}
+
+        <div className="flex items-center gap-1.5">
+          {isRunning ? (
+            <button
+              type="button"
+              className="btn"
+              disabled={pending !== null}
+              onClick={() => void run('pause')}
+            >
+              <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+              {pending === 'pause' ? '暂停中…' : '暂停'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn"
+              disabled={pending !== null}
+              onClick={() => void run('resume')}
+            >
+              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+              {pending === 'resume' ? '恢复中…' : '恢复'}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn"
+            disabled={pending !== null}
+            onClick={() => void run('stop')}
+          >
+            <Square className="h-3 w-3" aria-hidden="true" />
+            {pending === 'stop' ? '停止中…' : '停止'}
+          </button>
+          <Link to="/ingest" className="btn btn-primary">
+            回放详情
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+      </div>
+
+      {error && <p className="mx-auto mt-1.5 w-full max-w-[1680px] text-[11px] text-security-critical">{error}</p>}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 侧边栏：平台能力面板                                                 */
+/* ------------------------------------------------------------------ */
+
+function CapabilityPanel() {
+  const { capabilities } = useSoc();
+
+  const parsers = capabilities?.parsers ?? null;
+  const linux = parsers?.filter((item) => item.platform === 'linux') ?? [];
+  const android = parsers?.filter((item) => item.platform === 'android') ?? [];
+  const linuxReady = linux.length > 0 && linux.every((item) => item.status === 'ready');
+  const androidReady = android.length > 0 && android.every((item) => item.status === 'ready');
+  const llm = capabilities?.llm ?? null;
+
+  const llmMeta = !llm
+    ? { label: '待探测', dot: 'bg-ink-faint', text: 'text-ink-faint' }
+    : llm.status === 'connected'
+      ? { label: 'AI 联调已就绪', dot: 'bg-baseline', text: 'text-baseline' }
+      : llm.status === 'degraded'
+        ? { label: '降级 · 模板兜底', dot: 'bg-caution', text: 'text-caution' }
+        : { label: '离线模板兜底', dot: 'bg-caution', text: 'text-caution' };
+
+  return (
+    <div className="shrink-0 border-t border-line p-3">
+      <div className="rounded-md border border-line bg-surface/60 p-3">
+        <div className="flex items-center justify-between">
+          <span className="eyebrow">平台能力</span>
+          <span className="mono text-[10px] text-ink-faint">
+            {parsers ? `${linux.length} + ${android.length}` : '--'}
+          </span>
+        </div>
+
+        <div className="mt-2.5">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="flex items-center gap-1.5 text-ink">
+              <Lamp tone={!parsers ? 'bg-ink-faint' : linuxReady ? 'bg-baseline' : 'bg-caution'} />
+              Linux 三源
+            </span>
+            <span
+              className={
+                !parsers ? 'text-ink-faint' : linuxReady ? 'text-baseline' : 'text-caution'
+              }
+            >
+              {!parsers ? '待探测' : linuxReady ? '已就绪' : '部分就绪'}
+            </span>
+          </div>
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {linux.length > 0 ? (
+              linux.map((item) => (
+                <span
+                  key={`${item.platform}-${item.source_type}`}
+                  className="chip"
+                  title={`${item.parser} · ${item.status}`}
+                >
+                  {item.source_type}
+                </span>
+              ))
+            ) : (
+              <span className="chip border-dashed text-ink-faint">未获取</span>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-3 border-t border-line pt-2.5">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="flex items-center gap-1.5 text-ink-muted">
+              <Lamp tone={!parsers ? 'bg-ink-faint' : androidReady ? 'bg-baseline' : 'bg-ink-faint'} />
+              Android
+            </span>
+            <span className={androidReady ? 'text-baseline' : 'text-ink-faint'}>
+              {!parsers ? '待探测' : androidReady ? '已就绪' : '二期契约预留'}
+            </span>
+          </div>
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {android.length > 0 ? (
+              android.map((item) => (
+                <span
+                  key={`${item.platform}-${item.source_type}`}
+                  className={`chip ${androidReady ? '' : 'border-dashed'}`}
+                  title={`${item.parser} · ${item.status}`}
+                >
+                  {item.source_type}
+                </span>
+              ))
+            ) : (
+              <span className="chip border-dashed text-ink-faint">未获取</span>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-3 border-t border-line pt-2.5">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="flex items-center gap-1.5 text-ink-muted">
+              <Lamp tone={llmMeta.dot} />
+              LLM 研判
+            </span>
+            <span className={llmMeta.text}>{llmMeta.label}</span>
+          </div>
+          {llm && (
+            <p
+              className="mono mt-1 truncate text-[10px] text-ink-faint"
+              title={`${llm.model} @ ${llm.base_url}`}
+            >
+              {llm.model}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* 布局骨架                                                             */
 /* ------------------------------------------------------------------ */
@@ -275,7 +715,7 @@ export function Layout() {
   const location = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const health = useBackendHealth();
-  const stream = useEventStream(health.status, health.recheckToken);
+  const { streamStatus } = useSoc();
 
   const current = NAV_ITEMS.find((item) => item.to === location.pathname) ?? NAV_ITEMS[0];
 
@@ -363,130 +803,93 @@ export function Layout() {
           </ul>
         </nav>
 
-        {/* 平台能力状态 */}
-        <div className="shrink-0 border-t border-line p-3">
-          <div className="rounded-md border border-line bg-surface/60 p-3">
-            <div className="flex items-center justify-between">
-              <span className="eyebrow">平台能力</span>
-              <span className="mono text-[10px] text-ink-faint">3 + 1</span>
-            </div>
-
-            <div className="mt-2.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="flex items-center gap-1.5 text-ink">
-                  <Lamp tone="bg-baseline" />
-                  Linux 三源
-                </span>
-                <span className="text-baseline">已就绪</span>
-              </div>
-              <div className="mt-1.5 flex flex-wrap gap-1">
-                {LINUX_SOURCES.map((source) => (
-                  <span key={source} className="chip">
-                    {source}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-3 border-t border-line pt-2.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="flex items-center gap-1.5 text-ink-muted">
-                  <span className="h-2 w-2 shrink-0 rounded-full border border-ink-faint" aria-hidden="true" />
-                  Android
-                </span>
-                <span className="text-ink-faint">二期契约预留</span>
-              </div>
-              <div className="mt-1.5 flex flex-wrap gap-1">
-                <span className="chip border-dashed">logcat</span>
-              </div>
-            </div>
-          </div>
-        </div>
+        {/* 平台能力状态（GET /api/v1/system/capabilities） */}
+        <CapabilityPanel />
       </aside>
 
       {/* 主工作区 */}
       <div className="flex min-h-screen flex-col lg:pl-56">
-        <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-4 border-b border-line bg-canvas px-4 lg:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <button
-              type="button"
-              className="rounded p-1 text-ink-muted hover:text-ink lg:hidden"
-              onClick={() => setMobileNavOpen(true)}
-              aria-label="展开导航"
-            >
-              <Menu className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <h1 className="truncate text-[15px] font-semibold tracking-tight text-ink">
-              {current.label}
-            </h1>
-            <span className="mono hidden text-[11px] text-ink-faint sm:inline">{current.to}</span>
-            <span className="hidden h-3.5 w-px bg-line xl:block" aria-hidden="true" />
-            <p className="hidden truncate text-[12px] text-ink-muted xl:block">{current.summary}</p>
-          </div>
-
-          <div className="flex shrink-0 items-center">
-            <StatusCell label="当前批次" className="hidden sm:flex">
+        <div className="sticky top-0 z-10">
+          <header className="flex h-14 items-center justify-between gap-4 border-b border-line bg-canvas px-4 lg:px-6">
+            <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
-                disabled
-                title="Phase 3 接入 GET /api/v1/batches 后可在此切换分析批次"
-                className="mono flex items-center gap-1.5 rounded border border-dashed border-line-strong px-2 py-1 text-[11px] text-ink-muted disabled:cursor-not-allowed"
+                className="rounded p-1 text-ink-muted hover:text-ink lg:hidden"
+                onClick={() => setMobileNavOpen(true)}
+                aria-label="展开导航"
               >
-                未选择
-                <ChevronDown className="h-3 w-3 text-ink-faint" aria-hidden="true" />
+                <Menu className="h-4 w-4" aria-hidden="true" />
               </button>
-            </StatusCell>
+              <h1 className="truncate text-[15px] font-semibold tracking-tight text-ink">
+                {current.label}
+              </h1>
+              <span className="mono hidden text-[11px] text-ink-faint sm:inline">{current.to}</span>
+              <span className="hidden h-3.5 w-px bg-line xl:block" aria-hidden="true" />
+              <p className="hidden truncate text-[12px] text-ink-muted xl:block">{current.summary}</p>
+            </div>
 
-            <StatusCell label="SSE">
-              <span
-                className="flex items-center gap-2"
-                role="status"
-                aria-live="polite"
-                title={STREAM_META[stream].hint}
-              >
-                <Lamp tone={STREAM_META[stream].dot} pulse={stream === 'live'} />
-                <span className={`text-[12px] ${STREAM_META[stream].text}`}>
-                  {STREAM_META[stream].label}
-                </span>
-              </span>
-            </StatusCell>
+            <div className="flex shrink-0 items-center">
+              <StatusCell label="当前批次" className="hidden sm:flex">
+                <BatchSelector />
+              </StatusCell>
 
-            <StatusCell label="后端">
-              <span
-                className="flex items-center gap-2"
-                role="status"
-                aria-live="polite"
-                title={HEALTH_META[health.status].hint}
-              >
-                <Lamp tone={HEALTH_META[health.status].dot} />
-                <span className={`text-[12px] ${HEALTH_META[health.status].text}`}>
-                  {HEALTH_META[health.status].label}
-                </span>
-                {health.status === 'online' && health.database && (
-                  <span className="mono hidden text-[11px] text-ink-faint xl:inline">
-                    {health.database}
+              <StatusCell label="SSE">
+                <span
+                  className="flex items-center gap-2"
+                  role="status"
+                  aria-live="polite"
+                  title={STREAM_META[streamStatus].hint}
+                >
+                  <Lamp
+                    tone={STREAM_META[streamStatus].dot}
+                    pulse={streamStatus === 'live'}
+                  />
+                  <span className={`text-[12px] ${STREAM_META[streamStatus].text}`}>
+                    {STREAM_META[streamStatus].label}
                   </span>
-                )}
-              </span>
-              <button
-                type="button"
-                onClick={health.recheck}
-                className="rounded p-1 text-ink-faint transition-colors hover:text-ink"
-                aria-label="重新检测后端健康状态"
-                title={
-                  health.checkedAt
-                    ? `上次检测 ${formatClock(health.checkedAt)} · 点击重新检测`
-                    : '点击检测后端健康状态'
-                }
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${health.rechecking ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-              </button>
-            </StatusCell>
-          </div>
-        </header>
+                </span>
+              </StatusCell>
+
+              <StatusCell label="后端">
+                <span
+                  className="flex items-center gap-2"
+                  role="status"
+                  aria-live="polite"
+                  title={HEALTH_META[health.status].hint}
+                >
+                  <Lamp tone={HEALTH_META[health.status].dot} />
+                  <span className={`text-[12px] ${HEALTH_META[health.status].text}`}>
+                    {HEALTH_META[health.status].label}
+                  </span>
+                  {health.status === 'online' && health.database && (
+                    <span className="mono hidden text-[11px] text-ink-faint xl:inline">
+                      {health.database}
+                    </span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={health.recheck}
+                  className="rounded p-1 text-ink-faint transition-colors hover:text-ink"
+                  aria-label="重新检测后端健康状态"
+                  title={
+                    health.checkedAt
+                      ? `上次检测 ${formatClock(health.checkedAt)} · 点击重新检测`
+                      : '点击检测后端健康状态'
+                  }
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${health.rechecking ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                </button>
+              </StatusCell>
+            </div>
+          </header>
+
+          {/* 回放进行中 / 已暂停时出现的紧凑控制条 */}
+          <ReplayControlBar />
+        </div>
 
         <main className="mx-auto w-full max-w-[1680px] flex-1 px-4 py-4 lg:px-6 lg:py-5">
           <Outlet />
@@ -494,7 +897,7 @@ export function Layout() {
 
         <footer className="mx-auto w-full max-w-[1680px] px-4 pb-4 lg:px-6">
           <p className="border-t border-line pt-3 text-[11px] text-ink-faint">
-            Phase 1 前端骨架 · 路由、状态条与数据契约已就位，业务数据将在 Phase 3 / Phase 4 接入
+            LogSentinel · 全部视图数据实时取自 /api/v1，无本地假数据；实时推送走 SSE
           </p>
         </footer>
       </div>
