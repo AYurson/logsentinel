@@ -33,6 +33,7 @@ type Block =
   | { kind: 'paragraph'; text: string }
   | { kind: 'quote'; lines: string[] }
   | { kind: 'list'; items: ListItem[] }
+  | { kind: 'table'; headers: string[]; rows: string[][] }
   | { kind: 'code'; lines: string[] }
   | { kind: 'rule' };
 
@@ -42,6 +43,19 @@ const UNORDERED = /^(\s*)[-*+]\s+(.*)$/;
 const ORDERED = /^(\s*)(\d+)[.)]\s+(.*)$/;
 const QUOTE = /^\s*>\s?(.*)$/;
 const FENCE = /^\s*```\s*(\w*)\s*$/;
+const TABLE_SEP = /^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/;
+
+function splitTableRow(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
+  return trimmed.split('|').map((cell) => cell.trim());
+}
+
+function isTableStart(lines: string[], index: number): boolean {
+  if (index + 1 >= lines.length) return false;
+  const header = lines[index];
+  const sep = lines[index + 1];
+  return header.includes('|') && TABLE_SEP.test(sep);
+}
 
 const CJK = /[\u2E80-\u9FFF\uF900-\uFAFF\u3000-\u303F\uFF00-\uFFEF]/;
 
@@ -134,6 +148,21 @@ function parseBlocks(markdown: string): Block[] {
       continue;
     }
 
+    if (isTableStart(lines, index)) {
+      const headers = splitTableRow(lines[index]);
+      index += 2; // 跳过表头与分隔行
+      const rows: string[][] = [];
+      while (index < lines.length) {
+        const rowLine = lines[index];
+        if (!rowLine.trim() || !rowLine.includes('|')) break;
+        if (HEADING.test(rowLine) || FENCE.test(rowLine) || QUOTE.test(rowLine)) break;
+        rows.push(splitTableRow(rowLine));
+        index += 1;
+      }
+      blocks.push({ kind: 'table', headers, rows });
+      continue;
+    }
+
     if (isListLine(line)) {
       const items: ListItem[] = [];
       while (index < lines.length) {
@@ -172,6 +201,7 @@ function parseBlocks(markdown: string): Block[] {
         RULE.test(current.trim()) ||
         QUOTE.test(current) ||
         FENCE.test(current) ||
+        isTableStart(lines, index) ||
         isListLine(current)
       ) {
         break;
@@ -331,6 +361,45 @@ function renderBlock(block: Block, index: number): ReactNode {
       );
     case 'list':
       return <ListView key={key} items={block.items} prefix={key} />;
+    case 'table':
+      return (
+        <div
+          key={key}
+          className="mt-2.5 overflow-x-auto rounded-md border border-line bg-canvas/40 first:mt-0"
+        >
+          <table className="w-full border-collapse text-left text-[12px]">
+            <thead>
+              <tr className="border-b border-line bg-canvas/80">
+                {block.headers.map((header, colIndex) => (
+                  <th
+                    key={`${key}-h-${colIndex}`}
+                    className="whitespace-nowrap px-3 py-2 text-[11px] font-medium text-ink-faint"
+                  >
+                    {renderInline(header, `${key}-h-${colIndex}`)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line/70">
+              {block.rows.map((row, rowIndex) => (
+                <tr
+                  key={`${key}-r-${rowIndex}`}
+                  className="transition-colors hover:bg-surface-raised/40"
+                >
+                  {block.headers.map((_, colIndex) => (
+                    <td
+                      key={`${key}-r-${rowIndex}-c-${colIndex}`}
+                      className="px-3 py-2 align-top text-[12px] leading-relaxed text-ink/90"
+                    >
+                      {renderInline(row[colIndex] ?? '', `${key}-r-${rowIndex}-c-${colIndex}`)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
     case 'code':
       return (
         <pre key={key} className="code-block mt-2 first:mt-0">

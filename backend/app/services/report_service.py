@@ -11,6 +11,8 @@ incidents, standalone_alerts``。无数据时也应正常渲染空态报告（�
 
 from __future__ import annotations
 
+import html
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Sequence
@@ -36,6 +38,219 @@ _HIGH_SEVERITY = frozenset({"high", "critical"})
 
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if isinstance(value, datetime) else None
+
+
+# ------------------------------------------------------------------ Markdown 渲染
+
+#: 标题级别 → (标签, class)；``#`` / ``##`` 收敛到 h4，保证能嵌进 Incident 卡片。
+_HEADING_TAGS: dict[int, tuple[str, str]] = {
+    1: ("h4", "md-h md-h2"),
+    2: ("h4", "md-h md-h2"),
+    3: ("h5", "md-h md-h3"),
+    4: ("h6", "md-h md-h4"),
+    5: ("h6", "md-h md-h4"),
+    6: ("h6", "md-h md-h4"),
+}
+
+_HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
+_UNORDERED_ITEM_RE = re.compile(r"^[-*]\s+(.*)$")
+_ORDERED_ITEM_RE = re.compile(r"^\d{1,9}[.)]\s+(.*)$")
+_HR_RE = re.compile(r"^(?:-{3,}|\*{3,}|_{3,})$")
+_TABLE_SEPARATOR_CELL_RE = re.compile(r"^:?-{1,}:?$")
+_INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
+_BOLD_RE = re.compile(r"\*\*(.+?)\*\*")
+_ITALIC_RE = re.compile(r"(?<!\*)\*(?!\*)([^*\n]+?)(?<!\*)\*(?!\*)")
+_CJK_RE = re.compile(r"[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]")
+_INLINE_CODE_SLOT = "\x00md-inline-code-{}\x00"
+
+
+def render_markdown_to_html(markdown_text: str) -> str:
+    """把研判 Markdown 渲染为自包含 HTML 片段（先整体转义，天然免疫 XSS）。
+
+    只覆盖审计报告实际用到的语法子集：围栏代码块、标题、GFM 表格、有序 / 无序
+    列表、引用、分割线与段落，外加行内代码 / 粗体 / 斜体。所有原始 HTML 在解析前
+    即被 ``html.escape(..., quote=True)`` 转义，``<script>`` 只会以文本形式出现，
+    代码块内部不再解析任何行内语法。
+    """
+    if not markdown_text:
+        return ""
+    escaped = html.escape(str(markdown_text), quote=True)
+    return "\n".join(_render_blocks(escaped.split("\n")))
+
+
+def _render_blocks(lines: list[str]) -> list[str]:
+    """把已转义的行序列渲染成块级 HTML 列表。"""
+    blocks: list[str] = []
+    index = 0
+    total = len(lines)
+    while index < total:
+        stripped = lines[index].strip()
+        if not stripped:
+            index += 1
+            continue
+
+        # 围栏代码块：内部不再解析任何行内语法
+        if stripped.startswith("```"):
+            index += 1
+            code_lines: list[str] = []
+            while index < total and not lines[index].strip().startswith("```"):
+                code_lines.append(lines[index])
+                index += 1
+            index += 1  # 跳过收尾围栏（缺失时等价于吃到文末）
+            blocks.append(
+                '<pre class="md-code"><code>' + "\n".join(code_lines) + "</code></pre>"
+            )
+            continue
+
+        heading = _HEADING_RE.match(stripped)
+        if heading:
+            tag, css_class = _HEADING_TAGS[len(heading.group(1))]
+            text = _render_inline(heading.group(2).strip())
+            blocks.append(f'<{tag} class="{css_class}">{text}</{tag}>')
+            index += 1
+            continue
+
+        if _HR_RE.match(stripped):
+            blocks.append('<hr class="md-hr" />')
+            index += 1
+            continue
+
+        if _is_table_start(lines, index):
+            table_html, index = _render_table(lines, index)
+            blocks.append(table_html)
+            continue
+
+        if stripped.startswith("&gt;"):
+            quoted: list[str] = []
+            while index < total and lines[index].strip().startswith("&gt;"):
+                quoted.append(lines[index].strip()[4:].lstrip())
+                index += 1
+            inner = "\n".join(_render_blocks(quoted))
+            blocks.append(f'<blockquote class="md-quote">{inner}</blockquote>')
+            continue
+
+        if _UNORDERED_ITEM_RE.match(stripped):
+            items: list[str] = []
+            while index < total:
+                match = _UNORDERED_ITEM_RE.match(lines[index].strip())
+                if match is None:
+                    break
+                items.append(match.group(1).strip())
+                index += 1
+            body = "".join(f"<li>{_render_inline(item)}</li>" for item in items)
+            blocks.append(f'<ul class="md-list">{body}</ul>')
+            continue
+
+        if _ORDERED_ITEM_RE.match(stripped):
+            ordered: list[str] = []
+            while index < total:
+                match = _ORDERED_ITEM_RE.match(lines[index].strip())
+                if match is None:
+                    break
+                ordered.append(match.group(1).strip())
+                index += 1
+            body = "".join(f"<li>{_render_inline(item)}</li>" for item in ordered)
+            blocks.append(f'<ol class="md-list md-ol">{body}</ol>')
+            continue
+
+        # 段落：合并连续普通行（中日韩文本之间不插空格）
+        paragraph: list[str] = [stripped]
+        index += 1
+        while index < total:
+            candidate = lines[index].strip()
+            if not candidate or _starts_block(lines, index):
+                break
+            paragraph.append(candidate)
+            index += 1
+        blocks.append(f'<p class="md-p">{_render_inline(_join_paragraph(paragraph))}</p>')
+    return blocks
+
+
+def _starts_block(lines: list[str], index: int) -> bool:
+    """该行是否开启一个新块（供段落合并判断边界）。"""
+    text = lines[index].strip()
+    if not text or text.startswith("```") or text.startswith("&gt;"):
+        return True
+    if _HEADING_RE.match(text) or _HR_RE.match(text):
+        return True
+    if _UNORDERED_ITEM_RE.match(text) or _ORDERED_ITEM_RE.match(text):
+        return True
+    return _is_table_start(lines, index)
+
+
+def _split_table_row(line: str) -> list[str]:
+    row = line.strip()
+    if row.startswith("|"):
+        row = row[1:]
+    if row.endswith("|"):
+        row = row[:-1]
+    return [cell.strip() for cell in row.split("|")]
+
+
+def _is_table_separator(line: str) -> bool:
+    if "|" not in line:
+        return False
+    cells = [cell for cell in _split_table_row(line) if cell]
+    if not cells:
+        return False
+    return all(_TABLE_SEPARATOR_CELL_RE.match(cell) for cell in cells)
+
+
+def _is_table_start(lines: list[str], index: int) -> bool:
+    return (
+        "|" in lines[index]
+        and index + 1 < len(lines)
+        and _is_table_separator(lines[index + 1])
+    )
+
+
+def _render_table(lines: list[str], index: int) -> tuple[str, int]:
+    """渲染 GFM 管道表格，返回 ``(html, 下一行下标)``。"""
+    headers = _split_table_row(lines[index])
+    index += 2  # 跳过表头行与分隔行
+    rows: list[list[str]] = []
+    while index < len(lines) and lines[index].strip() and "|" in lines[index]:
+        rows.append(_split_table_row(lines[index]))
+        index += 1
+    head_html = "".join(f"<th>{_render_inline(cell)}</th>" for cell in headers)
+    body_html = "".join(
+        "<tr>" + "".join(f"<td>{_render_inline(cell)}</td>" for cell in row) + "</tr>"
+        for row in rows
+    )
+    table_html = (
+        '<div class="md-table-wrap"><table class="md-table">'
+        f"<thead><tr>{head_html}</tr></thead>"
+        f"<tbody>{body_html}</tbody>"
+        "</table></div>"
+    )
+    return table_html, index
+
+
+def _render_inline(text: str) -> str:
+    """行内语法：先占位行内代码，再处理粗体 / 斜体，最后回填空位。"""
+    slots: list[str] = []
+
+    def _stash(match: re.Match[str]) -> str:
+        slots.append(match.group(1))
+        return _INLINE_CODE_SLOT.format(len(slots) - 1)
+
+    protected = _INLINE_CODE_RE.sub(_stash, text)
+    protected = _BOLD_RE.sub(r"<strong>\1</strong>", protected)
+    protected = _ITALIC_RE.sub(r"<em>\1</em>", protected)
+    for position, code in enumerate(slots):
+        protected = protected.replace(
+            _INLINE_CODE_SLOT.format(position), f'<code class="inline">{code}</code>'
+        )
+    return protected
+
+
+def _join_paragraph(parts: list[str]) -> str:
+    """合并段落行：中日韩边界不插空格，其余按空格拼接。"""
+    merged = parts[0]
+    for part in parts[1:]:
+        glue = "" if _CJK_RE.match(merged[-1:]) and _CJK_RE.match(part[:1]) else " "
+        merged = f"{merged}{glue}{part}"
+    return merged
 
 
 class ReportService:
@@ -196,6 +411,7 @@ class ReportService:
         alerts: Sequence[AlertORM],
         evidence: list[dict[str, Any]],
     ) -> dict[str, Any]:
+        analysis_markdown = incident.analysis_markdown
         return {
             "incident_id": incident.incident_id,
             "title": incident.title,
@@ -208,7 +424,10 @@ class ReportService:
             "first_seen": _iso(incident.first_seen),
             "last_seen": _iso(incident.last_seen),
             "analysis_source": incident.analysis_source,
-            "analysis_markdown": incident.analysis_markdown,
+            "analysis_markdown": analysis_markdown,
+            "analysis_html": (
+                render_markdown_to_html(analysis_markdown) if analysis_markdown else ""
+            ),
             "alerts": [cls._alert_context(alert) for alert in alerts],
             "evidence": evidence,
             "remediations": cls._collect_remediations(alerts),
@@ -298,4 +517,10 @@ class ReportService:
         return result
 
 
-__all__ = ["BACKEND_DIR", "ReportService", "TEMPLATES_DIR", "VALID_FORMATS"]
+__all__ = [
+    "BACKEND_DIR",
+    "ReportService",
+    "TEMPLATES_DIR",
+    "VALID_FORMATS",
+    "render_markdown_to_html",
+]

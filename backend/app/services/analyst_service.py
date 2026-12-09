@@ -20,11 +20,12 @@ from typing import Any, Sequence
 
 import httpx
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
 from app.domain.models import utcnow
 from app.repositories.alert_repo import AlertRepository
 from app.repositories.incident_repo import IncidentRepository
 from app.repositories.orm_models import AlertORM, IncidentORM, NormalizedEventORM
+from app.services.llm_config_service import get_effective_llm_settings
 
 #: 攻击阶段中文名（未知阶段回退原值）。
 STAGE_LABELS: dict[str, str] = {
@@ -108,12 +109,12 @@ class OpenAICompatibleAnalyst(BaseAnalyst):
             "temperature": 0.2,
             "messages": self._build_messages(incident, alerts, evidence),
         }
-        headers = {
-            "Authorization": f"Bearer {self._settings.llm_api_key}",
-            "Content-Type": "application/json",
-        }
+        api_key = self._settings.llm_api_key.strip()
+        headers = {"Content-Type": "application/json"}
+        if api_key:  # 本地 Ollama 等免鉴权端点不发送空的 "Bearer "
+            headers["Authorization"] = f"Bearer {api_key}"
         try:
-            with httpx.Client(timeout=self._settings.llm_timeout) as client:
+            with httpx.Client(timeout=self._settings.effective_llm_timeout) as client:
                 response = client.post(url, json=payload, headers=headers)
         except httpx.HTTPError as exc:  # TimeoutException / TransportError / ...
             raise AnalystError(f"网络异常：{exc}") from exc
@@ -286,7 +287,7 @@ class AnalystService:
 
     def __init__(self, session, settings: Settings | None = None) -> None:
         self._session = session
-        self._settings = settings or get_settings()
+        self._settings = settings or get_effective_llm_settings(session)
         self._incident_repo = IncidentRepository(session)
         self._alert_repo = AlertRepository(session)
 
@@ -312,7 +313,11 @@ class AnalystService:
                 result = OpenAICompatibleAnalyst(self._settings).analyze(incident, alerts, evidence)
                 source = "openai_compatible"
             except Exception as exc:  # noqa: BLE001 - 任何 LLM 失败都必须无缝降级
-                degraded_reason = f"{type(exc).__name__}: {exc}"
+                raw_reason = f"{type(exc).__name__}: {exc}"
+                secret = (self._settings.llm_api_key or "").strip()
+                if secret and secret in raw_reason:
+                    raw_reason = raw_reason.replace(secret, "***")
+                degraded_reason = raw_reason
                 result = None
 
         if result is None:

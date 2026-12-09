@@ -136,7 +136,54 @@
     overflow-x: auto; white-space: pre-wrap; word-break: break-all;
   }
   pre.evidence mark { background: rgba(249,115,22,.35); color: #FFEDD5; padding: 0 2px; border-radius: 2px; }
-  .analysis-md { font-size: 13.5px; background: #0D1526; border: 1px solid var(--border); border-radius: 8px; padding: 14px 18px; }
+  .analysis-md {
+    font-size: 13.5px; background: #0D1526; border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px 18px; line-height: 1.75; word-break: break-word;
+  }
+  .analysis-md > :first-child { margin-top: 0; }
+  .analysis-md > :last-child { margin-bottom: 0; }
+  .analysis-md .md-h { color: var(--text); font-weight: 700; line-height: 1.45; margin: 18px 0 8px; }
+  .analysis-md .md-h2 { font-size: 15.5px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  .analysis-md .md-h3 { font-size: 14px; color: #E2E8F0; }
+  .analysis-md .md-h4 { font-size: 13px; color: var(--muted); letter-spacing: .3px; }
+  .analysis-md .md-p { margin: 8px 0; }
+  .analysis-md strong { color: #F8FAFC; font-weight: 700; }
+  .analysis-md em { color: #E2E8F0; }
+  .analysis-md code.inline {
+    font-family: var(--mono); font-size: 12px; color: #7DD3FC;
+    background: #05080F; border: 1px solid var(--border); border-radius: 4px;
+    padding: 1px 5px; word-break: break-all;
+  }
+  .analysis-md .md-table-wrap {
+    margin: 12px 0; overflow-x: auto;
+    border: 1px solid var(--border); border-radius: 8px;
+  }
+  .analysis-md .md-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .analysis-md .md-table th {
+    background: #0A111F; color: var(--muted); font-weight: 600; text-align: left;
+    padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  .analysis-md .md-table td {
+    padding: 7px 10px; border-bottom: 1px solid rgba(31, 41, 55, .75); vertical-align: top;
+  }
+  .analysis-md .md-table tbody tr:last-child td { border-bottom: none; }
+  .analysis-md .md-list { margin: 8px 0 8px 20px; padding-left: 4px; list-style-position: outside; }
+  .analysis-md .md-list li { margin: 4px 0; }
+  .analysis-md .md-list li::marker { color: var(--sec-orange); }
+  .analysis-md .md-ol li::marker { color: var(--sec-orange); font-family: var(--mono); }
+  .analysis-md .md-code {
+    font-family: var(--mono); font-size: 12px; line-height: 1.6; color: #CBD5E1;
+    background: #05080F; border: 1px solid var(--border); border-left: 3px solid var(--sec-orange);
+    border-radius: 6px; padding: 12px 14px; margin: 12px 0;
+    overflow-x: auto; white-space: pre-wrap; word-break: break-all;
+  }
+  .analysis-md .md-code code { font-family: inherit; background: none; border: none; padding: 0; color: inherit; }
+  .analysis-md .md-quote {
+    margin: 12px 0; padding: 8px 14px; color: #DDD6FE;
+    border-left: 3px solid var(--priv-purple); border-radius: 0 6px 6px 0;
+    background: rgba(168, 85, 247, .08);
+  }
+  .analysis-md .md-hr { border: none; border-top: 1px dashed var(--border); margin: 16px 0; }
 
   /* ---------- 零告警横幅 ---------- */
   .baseline-ok {
@@ -160,6 +207,22 @@
     th { background: #F3F4F6; }
     td, th { border-bottom: 1px solid #E5E7EB; }
     code.inline, .stage-chip, .analysis-md { background: #F3F4F6; color: #111827; border-color: #D1D5DB; }
+    /* 深度研判 Markdown：白底黑字，保留层次与表格线 */
+    .analysis-md { background: #F8FAFC; color: #111827; border-color: #D1D5DB; }
+    .analysis-md .md-h { color: #111827; }
+    .analysis-md .md-h2 { border-bottom-color: #D1D5DB; }
+    .analysis-md .md-h3, .analysis-md .md-h4 { color: #1F2937; }
+    .analysis-md strong { color: #000000; }
+    .analysis-md em { color: #1F2937; }
+    .analysis-md code.inline { background: #F3F4F6; color: #111827; border-color: #D1D5DB; }
+    .analysis-md .md-table-wrap { border-color: #D1D5DB; }
+    .analysis-md .md-table th { background: #F3F4F6; color: #374151; border-bottom-color: #D1D5DB; }
+    .analysis-md .md-table td { border-bottom-color: #E5E7EB; }
+    .analysis-md .md-code { background: #F8FAFC; color: #1E293B; border-color: #D1D5DB; border-left-color: #C2410C; }
+    .analysis-md .md-quote { background: #FAF5FF; color: #4C1D95; border-left-color: #7E22CE; }
+    .analysis-md .md-hr { border-top-color: #D1D5DB; }
+    .analysis-md .md-list li::marker { color: #C2410C; }
+    .analysis-md .md-table-wrap, .analysis-md .md-code, .analysis-md .md-quote { break-inside: avoid; page-break-inside: avoid; }
     pre.evidence { background: #F8FAFC; color: #1E293B; border-color: #D1D5DB; border-left-color: var(--sec-orange); }
     pre.evidence mark { background: #FDE68A; color: #78350F; }
     .badge.critical { color: #BE123C; border-color: #BE123C; background: #FFF1F2; }
@@ -292,7 +355,7 @@
 
     {% if inc.analysis_markdown %}
     <h4 class="sub">深度研判</h4>
-    <div class="analysis-md">{{ inc.analysis_markdown }}</div>
+    <div class="analysis-md">{% if inc.analysis_html %}{{ inc.analysis_html | safe }}{% else %}{{ inc.analysis_markdown }}{% endif %}</div>
     {% endif %}
 
     {% if inc.alerts and inc.alerts | length > 0 %}

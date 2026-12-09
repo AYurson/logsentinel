@@ -476,3 +476,49 @@ class LlmCapabilitySchema(ApiModel):
 class SystemCapabilitiesSchema(ApiModel):
     parsers: list[ParserCapabilitySchema] = Field(default_factory=list)
     llm: LlmCapabilitySchema
+
+
+# ---------------------------------------------------------------------------
+# 运行期 LLM 配置（GET / PUT / POST /system/llm-config）
+# ---------------------------------------------------------------------------
+
+
+class LlmConfigViewSchema(ApiModel):
+    """当前生效的 LLM 配置视图（``api_key_masked`` 永不含明文凭据）。"""
+
+    base_url: str
+    model: str
+    timeout: float
+    has_api_key: bool
+    api_key_masked: str
+    source: Literal["runtime", "env", "unconfigured"]
+    status: Literal["connected", "unconfigured"]
+
+
+class LlmConfigUpdateRequest(ApiModel):
+    """PUT /system/llm-config 请求体：留空 ``api_key`` 表示沿用已保存凭据。"""
+
+    base_url: str = ""
+    model: str = ""
+    timeout: float = 20.0
+    api_key: str | None = None
+    clear_api_key: bool = False
+
+
+class LlmConfigTestRequest(ApiModel):
+    """POST /system/llm-config/test 请求体：非空字段覆盖当前生效配置。"""
+
+    base_url: str | None = None
+    api_key: str | None = None
+    model: str | None = None
+    timeout: float | None = None
+
+
+class LlmConfigTestResultSchema(ApiModel):
+    """连通性探测结果（``message`` 已脱敏，不含凭据）。"""
+
+    ok: bool
+    latency_ms: int
+    model: str
+    base_url: str
+    message: str

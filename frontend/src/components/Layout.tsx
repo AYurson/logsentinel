@@ -12,6 +12,7 @@ import {
   Play,
   RefreshCw,
   ShieldAlert,
+  SlidersHorizontal,
   Square,
   X,
 } from 'lucide-react';
@@ -20,6 +21,7 @@ import { pauseReplay, resumeReplay, stopReplay } from '../api/client';
 import { useSoc } from '../context/SocContext';
 import type { StreamStatus } from '../context/SocContext';
 import type { BatchSummary, HealthResponse } from '../types/api';
+import { LlmConfigModal } from './LlmConfigModal';
 
 /* ------------------------------------------------------------------ */
 /* 导航与页面元信息                                                      */
@@ -600,7 +602,7 @@ function ReplayControlBar() {
 /* ------------------------------------------------------------------ */
 
 function CapabilityPanel() {
-  const { capabilities } = useSoc();
+  const { capabilities, openLlmConfigModal } = useSoc();
 
   const parsers = capabilities?.parsers ?? null;
   const linux = parsers?.filter((item) => item.platform === 'linux') ?? [];
@@ -686,21 +688,32 @@ function CapabilityPanel() {
         </div>
 
         <div className="mt-3 border-t border-line pt-2.5">
-          <div className="flex items-center justify-between text-[11px]">
+          <div className="flex items-center justify-between gap-1 text-[11px]">
             <span className="flex items-center gap-1.5 text-ink-muted">
               <Lamp tone={llmMeta.dot} />
               LLM 研判
             </span>
-            <span className={llmMeta.text}>{llmMeta.label}</span>
-          </div>
-          {llm && (
-            <p
-              className="mono mt-1 truncate text-[10px] text-ink-faint"
-              title={`${llm.model} @ ${llm.base_url}`}
+            <button
+              type="button"
+              onClick={openLlmConfigModal}
+              className="inline-flex items-center gap-1 rounded border border-line bg-canvas px-1.5 py-0.5 text-[10px] text-ink-muted transition-colors hover:border-info/50 hover:text-info"
+              title="自定义 OpenAI 兼容 LLM 模型与 API Key"
             >
-              {llm.model}
-            </p>
-          )}
+              <SlidersHorizontal className="h-2.5 w-2.5" aria-hidden="true" />
+              配置模型
+            </button>
+          </div>
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px]">
+            <span className={llmMeta.text}>{llmMeta.label}</span>
+            {llm ? (
+              <span
+                className="mono min-w-0 truncate text-ink-faint"
+                title={`${llm.model} @ ${llm.base_url}`}
+              >
+                {llm.model}
+              </span>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>
@@ -904,6 +917,9 @@ export function Layout() {
           </p>
         </footer>
       </div>
+
+      {/* 全局自定义 LLM 配置弹窗 */}
+      <LlmConfigModal />
     </div>
   );
 }

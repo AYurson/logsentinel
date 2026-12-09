@@ -598,6 +598,45 @@ export interface LlmCapability {
   base_url: string;
 }
 
+export type LlmConfigSource = 'runtime' | 'env' | 'unconfigured';
+
+/** `GET / PUT /api/v1/system/llm-config` 响应（API Key 仅脱敏展示） */
+export interface LlmConfigView {
+  base_url: string;
+  model: string;
+  timeout: number;
+  has_api_key: boolean;
+  api_key_masked: string;
+  source: LlmConfigSource;
+  status: 'connected' | 'unconfigured';
+}
+
+/** `PUT /api/v1/system/llm-config` 请求体 */
+export interface LlmConfigUpdatePayload {
+  base_url: string;
+  model: string;
+  timeout: number;
+  api_key?: string | null;
+  clear_api_key?: boolean;
+}
+
+/** `POST /api/v1/system/llm-config/test` 请求体 */
+export interface LlmConfigTestPayload {
+  base_url?: string | null;
+  api_key?: string | null;
+  model?: string | null;
+  timeout?: number | null;
+}
+
+/** `POST /api/v1/system/llm-config/test` 响应 */
+export interface LlmConfigTestResult {
+  ok: boolean;
+  latency_ms: number;
+  model: string;
+  base_url: string;
+  message: string;
+}
+
 /** `GET /api/v1/system/capabilities` 响应 */
 export interface SystemCapabilities {
   parsers: ParserCapability[];

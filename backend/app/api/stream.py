@@ -17,16 +17,27 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.database import get_db
 from app.core.sse import SSEEventBus, event_bus
 from app.parsers.registry import create_default_registry
 from app.schemas.api import (
     LlmCapabilitySchema,
+    LlmConfigTestRequest,
+    LlmConfigTestResultSchema,
+    LlmConfigUpdateRequest,
+    LlmConfigViewSchema,
     ParserCapabilitySchema,
     SystemCapabilitiesSchema,
+)
+from app.services.llm_config_service import (
+    get_effective_llm_settings,
+    get_llm_config_view,
+    save_llm_config,
+    test_llm_connection,
 )
 
 router = APIRouter(tags=["stream"])
@@ -75,9 +86,9 @@ def stream_events(
 
 
 @router.get("/system/capabilities", response_model=SystemCapabilitiesSchema)
-def system_capabilities() -> SystemCapabilitiesSchema:
-    """返回解析器平台能力矩阵与 LLM 联调状态（不含任何凭据）。"""
-    settings = get_settings()
+def system_capabilities(session: Session = Depends(get_db)) -> SystemCapabilitiesSchema:
+    """返回解析器平台能力矩阵与 LLM 联调状态（运行期配置即时生效，不含任何凭据）。"""
+    settings = get_effective_llm_settings(session)
     registry = create_default_registry()
 
     parsers = [
@@ -96,6 +107,51 @@ def system_capabilities() -> SystemCapabilitiesSchema:
         base_url=settings.llm_base_url,
     )
     return SystemCapabilitiesSchema(parsers=parsers, llm=llm)
+
+
+@router.get("/system/llm-config", response_model=LlmConfigViewSchema)
+def read_llm_config(session: Session = Depends(get_db)) -> LlmConfigViewSchema:
+    """读取当前生效的 LLM 配置（``api_key`` 仅以掩码形式返回）。"""
+    return LlmConfigViewSchema.model_validate(get_llm_config_view(session))
+
+
+@router.put("/system/llm-config", response_model=LlmConfigViewSchema)
+def update_llm_config(
+    payload: LlmConfigUpdateRequest,
+    session: Session = Depends(get_db),
+) -> LlmConfigViewSchema:
+    """持久化前端提交的 LLM 端点配置（立即对研判与能力探测生效）。"""
+    try:
+        view = save_llm_config(
+            session,
+            base_url=payload.base_url,
+            model=payload.model,
+            timeout=payload.timeout,
+            api_key=payload.api_key,
+            clear_api_key=payload.clear_api_key,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return LlmConfigViewSchema.model_validate(view)
+
+
+@router.post("/system/llm-config/test", response_model=LlmConfigTestResultSchema)
+def probe_llm_config(
+    payload: LlmConfigTestRequest,
+    session: Session = Depends(get_db),
+) -> LlmConfigTestResultSchema:
+    """对给定（或已生效）配置做一次最小 OpenAI 兼容连通性探测。"""
+    try:
+        result = test_llm_connection(
+            session,
+            base_url=payload.base_url,
+            api_key=payload.api_key,
+            model=payload.model,
+            timeout=payload.timeout,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return LlmConfigTestResultSchema.model_validate(result)
 
 
 __all__ = ["router"]

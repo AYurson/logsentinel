@@ -1,12 +1,13 @@
 """SQLAlchemy 2.0 ORM 表定义（严格对齐 ``docs/architecture.md`` 第 6 节）。
 
-6 张表：
+7 张表：
     1. ``ingest_batches``   批次
     2. ``normalized_events`` 归一化事件（+ 2 个复合索引）
     3. ``rules``            检测规则
     4. ``alerts``           原子 / 聚合告警（+ 1 个复合索引）
     5. ``incidents``        跨日志攻击链事件（+ 1 个复合索引）
     6. ``alert_events``     告警 ↔ 证据事件关联（复合主键）
+    7. ``system_settings``  系统运行期设置（KV，如自定义 LLM 端点）
 
 4 个关键查询索引：
     ``idx_events_batch_ts`` / ``idx_events_source_domain`` /
@@ -206,6 +207,16 @@ class AlertEventORM(Base):
     )
 
 
+class SystemSettingORM(Base):
+    """系统运行期设置（KV）：承载自定义 LLM 端点等可视化配置。"""
+
+    __tablename__ = "system_settings"
+
+    key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    value_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    updated_at: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
 __all__ = [
     "AlertEventORM",
     "AlertORM",
@@ -213,4 +224,5 @@ __all__ = [
     "IngestBatchORM",
     "NormalizedEventORM",
     "RuleORM",
+    "SystemSettingORM",
 ]

@@ -50,6 +50,10 @@ export interface SocContextValue {
   batchesLoading: boolean;
   refreshBatches: () => Promise<void>;
   capabilities: SystemCapabilities | null;
+  refreshCapabilities: () => Promise<void>;
+  llmConfigModalOpen: boolean;
+  openLlmConfigModal: () => void;
+  closeLlmConfigModal: () => void;
   streamStatus: StreamStatus;
   activeReplay: ReplaySession | null;
   setActiveReplay: Dispatch<SetStateAction<ReplaySession | null>>;
@@ -69,6 +73,7 @@ export function SocProvider({ children }: { children: ReactNode }) {
   const [batches, setBatches] = useState<BatchSummary[]>([]);
   const [batchesLoading, setBatchesLoading] = useState(false);
   const [capabilities, setCapabilities] = useState<SystemCapabilities | null>(null);
+  const [llmConfigModalOpen, setLlmConfigModalOpen] = useState(false);
   const [streamStatus, setStreamStatus] = useState<StreamStatus>('connecting');
   const [activeReplay, setActiveReplay] = useState<ReplaySession | null>(null);
   const [replayProgress, setReplayProgress] = useState<ReplayProgress | null>(null);
@@ -253,6 +258,14 @@ export function SocProvider({ children }: { children: ReactNode }) {
     [bumpDataVersion, refreshBatches],
   );
 
+  const openLlmConfigModal = useCallback(() => {
+    setLlmConfigModalOpen(true);
+  }, []);
+
+  const closeLlmConfigModal = useCallback(() => {
+    setLlmConfigModalOpen(false);
+  }, []);
+
   const value = useMemo<SocContextValue>(
     () => ({
       selectedBatchId,
@@ -261,6 +274,10 @@ export function SocProvider({ children }: { children: ReactNode }) {
       batchesLoading,
       refreshBatches,
       capabilities,
+      refreshCapabilities: loadCapabilities,
+      llmConfigModalOpen,
+      openLlmConfigModal,
+      closeLlmConfigModal,
       streamStatus,
       activeReplay,
       setActiveReplay,
@@ -276,6 +293,10 @@ export function SocProvider({ children }: { children: ReactNode }) {
       batchesLoading,
       refreshBatches,
       capabilities,
+      loadCapabilities,
+      llmConfigModalOpen,
+      openLlmConfigModal,
+      closeLlmConfigModal,
       streamStatus,
       activeReplay,
       replayProgress,

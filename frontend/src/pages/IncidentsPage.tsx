@@ -33,6 +33,7 @@ import {
   RotateCcw,
   Server,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -1325,6 +1326,7 @@ interface AnalysisPanelProps {
   error: string | null;
   llm: LlmCapability | null;
   onAnalyze: () => void;
+  onOpenLlmConfig: () => void;
 }
 
 function AnalysisPanel({
@@ -1337,6 +1339,7 @@ function AnalysisPanel({
   error,
   llm,
   onAnalyze,
+  onOpenLlmConfig,
 }: AnalysisPanelProps) {
   const llmHint = llm
     ? llm.status === 'connected'
@@ -1363,19 +1366,30 @@ function AnalysisPanel({
             四段结构化报告：定性定级 / 链路复盘 / 影响评估 / 处置建议。{llmHint}
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-primary shrink-0"
-          onClick={onAnalyze}
-          disabled={analyzing}
-        >
-          {analyzing ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-          ) : (
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
-          {analyzing ? '研判生成中…' : markdown ? '重新研判' : '一键智能研判'}
-        </button>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            className="btn"
+            onClick={onOpenLlmConfig}
+            title="自定义 OpenAI 兼容模型、Base URL 与 API Key"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            配置模型
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={onAnalyze}
+            disabled={analyzing}
+          >
+            {analyzing ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {analyzing ? '研判生成中…' : markdown ? '重新研判' : '一键智能研判'}
+          </button>
+        </div>
       </div>
 
       {degradedReason ? (
@@ -1563,7 +1577,14 @@ function DetailSkeleton() {
 /* ------------------------------------------------------------------ */
 
 export function IncidentsPage() {
-  const { selectedBatchId, batches, capabilities, dataVersion, bumpDataVersion } = useSoc();
+  const {
+    selectedBatchId,
+    batches,
+    capabilities,
+    openLlmConfigModal,
+    dataVersion,
+    bumpDataVersion,
+  } = useSoc();
   const [searchParams, setSearchParams] = useSearchParams();
   /** 选中事件以 URL `?id=` 为唯一真相：深链直达、刷新与前进后退都无需额外同步。 */
   const selectedId = searchParams.get('id');
@@ -2017,6 +2038,7 @@ export function IncidentsPage() {
               error={analysisError}
               llm={capabilities?.llm ?? null}
               onAnalyze={handleAnalyze}
+              onOpenLlmConfig={openLlmConfigModal}
             />
           ) : null}
         </>

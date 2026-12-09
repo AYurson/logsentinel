@@ -24,6 +24,10 @@ import type {
   IncidentStatusUpdate,
   IngestPushRequest,
   IngestUploadResult,
+  LlmConfigTestPayload,
+  LlmConfigTestResult,
+  LlmConfigUpdatePayload,
+  LlmConfigView,
   LogPage,
   LogQuery,
   Platform,
@@ -126,7 +130,7 @@ async function toApiError(response: Response): Promise<ApiRequestError> {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   query?: Record<string, QueryValue>;
   /** JSON 请求体（与 `formData` 互斥） */
   json?: unknown;
@@ -189,6 +193,18 @@ export function getHealth(): Promise<HealthResponse> {
 
 export function getCapabilities(): Promise<SystemCapabilities> {
   return request<SystemCapabilities>('/system/capabilities');
+}
+
+export function getLlmConfig(): Promise<LlmConfigView> {
+  return request<LlmConfigView>('/system/llm-config');
+}
+
+export function updateLlmConfig(payload: LlmConfigUpdatePayload): Promise<LlmConfigView> {
+  return request<LlmConfigView>('/system/llm-config', { method: 'PUT', json: payload });
+}
+
+export function testLlmConfig(payload: LlmConfigTestPayload): Promise<LlmConfigTestResult> {
+  return request<LlmConfigTestResult>('/system/llm-config/test', { method: 'POST', json: payload });
 }
 
 /* ------------------------------------------------------------------ */
