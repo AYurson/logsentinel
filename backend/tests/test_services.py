@@ -190,6 +190,23 @@ class TestSSEEventBus:
         bus.publish_sync("orphan", {})  # loop 已关闭：静默丢弃并移除失效订阅者
         assert bus.subscriber_count == 0
 
+    def test_heartbeat_timeout_keeps_subscription_alive(self):
+        bus = SSEEventBus()
+
+        async def scenario():
+            agen = bus.subscribe(heartbeat_seconds=0.03)
+            # 连续两次心跳超时不得关闭生成器或注销订阅者
+            assert await agen.__anext__() is None
+            assert await agen.__anext__() is None
+            assert bus.subscriber_count == 1
+            await bus.publish("alert_created", {"alert_id": "alt_after_hb"})
+            item = await agen.__anext__()
+            assert item == {"event": "alert_created", "data": {"alert_id": "alt_after_hb"}}
+            await agen.aclose()
+            assert bus.subscriber_count == 0
+
+        asyncio.run(scenario())
+
 
 # --------------------------------------------------------------------------- 2. IncidentGraphService
 

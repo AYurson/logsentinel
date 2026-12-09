@@ -203,21 +203,53 @@ def _top_source_ips(event_rows: Sequence[Any]) -> list[TopSourceIpSchema]:
 
 
 def _top_sensitive_resources(event_rows: Sequence[Any]) -> list[TopSensitiveResourceSchema]:
-    """聚合非 neutral 或高敏（file / device）的资源目标，取 Top 8。"""
-    stats: dict[tuple[str, str], dict[str, Any]] = {}
+    """聚合高价值受访敏感资源（优先隐私文件、采集设备、敏感权限与高危敏感命令），取 Top 8。
+
+    避免常规 SSH 登录账号名（``resource_type='account'``）淹没真正受访的敏感文件与设备；
+    仅当作用域内无任何文件/设备/权限/敏感命令目标时，才回退展示账号类目标。
+    """
+    primary_types = {"file", "device", "permission"}
+    sensitive_cmd_keywords = ("/etc/shadow", "/etc/sudoers", ".ssh/", "media-syncd", "Documents")
+
+    primary_stats: dict[tuple[str, str], dict[str, Any]] = {}
+    fallback_stats: dict[tuple[str, str], dict[str, Any]] = {}
+
     for row in event_rows:
         target = row.resource_target
         if not target:
             continue
         resource_type = row.resource_type or "host"
-        if row.risk_domain == "neutral" and resource_type not in _SENSITIVE_RESOURCE_TYPES:
-            continue
-        entry = stats.setdefault((target, resource_type), {"count": 0, "risk_domain": "neutral"})
-        entry["count"] += 1
-        entry["risk_domain"] = _merge_risk(entry["risk_domain"], row.risk_domain)
+        domain = row.risk_domain or "neutral"
 
+        is_primary = (
+            (resource_type in primary_types and domain != "neutral")
+            or (
+                resource_type == "process"
+                and any(keyword in target for keyword in sensitive_cmd_keywords)
+            )
+        )
+        if is_primary:
+            entry = primary_stats.setdefault(
+                (target, resource_type), {"count": 0, "risk_domain": "neutral"}
+            )
+            entry["count"] += 1
+            entry["risk_domain"] = _merge_risk(entry["risk_domain"], domain)
+        elif resource_type in primary_types or domain != "neutral":
+            entry = fallback_stats.setdefault(
+                (target, resource_type), {"count": 0, "risk_domain": "neutral"}
+            )
+            entry["count"] += 1
+            entry["risk_domain"] = _merge_risk(entry["risk_domain"], domain)
+
+    chosen = primary_stats if primary_stats else fallback_stats
     ordered = sorted(
-        stats.items(), key=lambda item: (-item[1]["count"], item[0][0], item[0][1])
+        chosen.items(),
+        key=lambda item: (
+            0 if item[1]["risk_domain"] == "privacy" else (1 if item[1]["risk_domain"] == "security" else 2),
+            -item[1]["count"],
+            item[0][0],
+            item[0][1],
+        ),
     )[:_TOP_N]
     return [
         TopSensitiveResourceSchema(

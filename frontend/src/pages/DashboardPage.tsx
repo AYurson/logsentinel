@@ -138,12 +138,15 @@ function formatUtcStamp(iso: string): string {
   return `${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${formatUtcClock(iso)}`;
 }
 
-/** 时间轴刻度：跨度超过 36 小时补上日期，否则只到分钟。 */
+/** 时间轴刻度：短于 1 小时精确到秒避免重复分钟刻度，超过 36 小时补日期。 */
 function formatAxisTick(epochMs: number, spanMs: number): string {
   const date = new Date(epochMs);
-  const clock = `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
-  if (spanMs <= 36 * 3_600_000) return clock;
-  return `${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${clock}`;
+  const hhmm = `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
+  if (spanMs < 3_600_000) {
+    return `${hhmm}:${pad(date.getUTCSeconds())}`;
+  }
+  if (spanMs <= 36 * 3_600_000) return hhmm;
+  return `${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${hhmm}`;
 }
 
 function sourceColor(sourceType: string): string {
@@ -297,6 +300,7 @@ function buildTimelineOption(rows: TimelineRow[]): EChartsOption | null {
     },
     yAxis: {
       type: 'value',
+      min: 0,
       minInterval: 1,
       axisLine: { show: false },
       axisTick: { show: false },
@@ -307,7 +311,7 @@ function buildTimelineOption(rows: TimelineRow[]): EChartsOption | null {
       {
         name: '安全威胁',
         type: 'line',
-        smooth: 0.25,
+        smooth: 0.12,
         showSymbol,
         symbol: 'circle',
         symbolSize: 5,
@@ -319,7 +323,7 @@ function buildTimelineOption(rows: TimelineRow[]): EChartsOption | null {
       {
         name: '隐私侵犯',
         type: 'line',
-        smooth: 0.25,
+        smooth: 0.12,
         showSymbol,
         symbol: 'circle',
         symbolSize: 5,

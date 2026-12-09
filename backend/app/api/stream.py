@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, Query
@@ -52,16 +51,12 @@ async def _event_stream(once: bool) -> AsyncIterator[str]:
     if once:
         return
 
-    subscription = event_bus.subscribe()
+    subscription = event_bus.subscribe(heartbeat_seconds=_HEARTBEAT_SECONDS)
     try:
-        while True:
-            try:
-                item = await asyncio.wait_for(anext(subscription), timeout=_HEARTBEAT_SECONDS)
-            except (asyncio.TimeoutError, TimeoutError):
+        async for item in subscription:
+            if item is None:
                 yield _PING_FRAME
                 continue
-            except StopAsyncIteration:
-                return
             yield SSEEventBus.format_sse(str(item["event"]), dict(item["data"]))
     finally:
         await subscription.aclose()

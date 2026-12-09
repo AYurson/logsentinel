@@ -331,7 +331,7 @@ function BatchSelector() {
         aria-haspopup="listbox"
         aria-expanded={open}
         title={triggerTitle}
-        className="flex max-w-[200px] items-center gap-1.5 rounded border border-line bg-surface px-2 py-1 text-[12px] text-ink transition-colors hover:border-line-strong xl:max-w-[260px]"
+        className="flex max-w-[165px] items-center gap-1.5 rounded border border-line bg-surface px-2 py-1 text-[12px] text-ink transition-colors hover:border-line-strong 2xl:max-w-[230px]"
       >
         <span className="truncate">{triggerLabel}</span>
         <ChevronDown
@@ -794,7 +794,6 @@ export function Layout() {
                         aria-hidden="true"
                       />
                       <span className="truncate">{item.label}</span>
-                      <span className="mono ml-auto text-[10px] text-ink-faint">{item.to}</span>
                     </>
                   )}
                 </NavLink>
@@ -820,12 +819,16 @@ export function Layout() {
               >
                 <Menu className="h-4 w-4" aria-hidden="true" />
               </button>
-              <h1 className="truncate text-[15px] font-semibold tracking-tight text-ink">
+              <h1 className="shrink-0 whitespace-nowrap text-[15px] font-semibold tracking-tight text-ink">
                 {current.label}
               </h1>
-              <span className="mono hidden text-[11px] text-ink-faint sm:inline">{current.to}</span>
-              <span className="hidden h-3.5 w-px bg-line xl:block" aria-hidden="true" />
-              <p className="hidden truncate text-[12px] text-ink-muted xl:block">{current.summary}</p>
+              <span className="mono hidden shrink-0 text-[11px] text-ink-faint 2xl:inline">
+                {current.to}
+              </span>
+              <span className="hidden h-3.5 w-px shrink-0 bg-line xl:block" aria-hidden="true" />
+              <p className="hidden min-w-0 truncate text-[12px] text-ink-muted xl:block">
+                {current.summary}
+              </p>
             </div>
 
             <div className="flex shrink-0 items-center">

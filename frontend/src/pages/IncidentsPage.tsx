@@ -1072,31 +1072,9 @@ function ChainGraphSection({
   onSelectNode,
 }: ChainGraphSectionProps) {
   return (
-    <div className="grid gap-4 min-[1400px]:grid-cols-12">
+    <div className="grid gap-4 min-[1680px]:grid-cols-12">
       <section
-        className="panel flex min-w-0 flex-col min-[1400px]:col-span-5"
-        aria-label="跨日志攻击链时间线"
-      >
-        <div className="panel-head">
-          <div className="min-w-0">
-            <h3 className="panel-title">跨日志攻击链时间线</h3>
-            <p className="panel-note">
-              点击任一步骤，下方原始日志证据区立即筛选该步骤命中的事件
-            </p>
-          </div>
-          <span className="chip shrink-0">{detail.timeline.length} 步</span>
-        </div>
-        <div className="max-h-[560px] min-h-0 overflow-y-auto px-2 py-2 min-[1400px]:max-h-[600px] min-[1400px]:flex-1">
-          <AttackTimeline
-            steps={detail.timeline}
-            activeAlertId={activeAlertId}
-            onSelectAlert={onSelectStep}
-          />
-        </div>
-      </section>
-
-      <section
-        className="panel flex min-w-0 flex-col min-[1400px]:col-span-7"
+        className="panel flex min-w-0 flex-col min-[1680px]:order-2 min-[1680px]:col-span-7"
         aria-label="主体-资源关系图谱"
       >
         <div className="panel-head">
@@ -1122,6 +1100,28 @@ function ChainGraphSection({
           onSelectNode={onSelectNode}
           height={GRAPH_HEIGHT}
         />
+      </section>
+
+      <section
+        className="panel flex min-w-0 flex-col min-[1680px]:order-1 min-[1680px]:col-span-5"
+        aria-label="跨日志攻击链时间线"
+      >
+        <div className="panel-head">
+          <div className="min-w-0">
+            <h3 className="panel-title">跨日志攻击链时间线</h3>
+            <p className="panel-note">
+              点击任一步骤，下方原始日志证据区立即筛选该步骤命中的事件
+            </p>
+          </div>
+          <span className="chip shrink-0">{detail.timeline.length} 步</span>
+        </div>
+        <div className="max-h-[460px] min-h-0 overflow-y-auto px-2 py-2 min-[1680px]:max-h-[600px] min-[1680px]:flex-1">
+          <AttackTimeline
+            steps={detail.timeline}
+            activeAlertId={activeAlertId}
+            onSelectAlert={onSelectStep}
+          />
+        </div>
       </section>
     </div>
   );
@@ -1683,12 +1683,17 @@ export function IncidentsPage() {
     };
   }, [selectedBatchId, riskDomain, severity, status, page, listKey, dataVersion, listReloadToken]);
 
-  /* 选中项校验：筛选 / 批次 / 翻页后若当前事件不在列表内，自动选中列表首项 */
+  /* 选中项校验：筛选 / 批次 / 翻页后若当前事件不在列表内，自动选中首项或清空残留详情 */
   useEffect(() => {
     if (!list) return;
     if (validatedKeyRef.current === listKey) return;
     validatedKeyRef.current = listKey;
-    if (list.items.length === 0) return;
+    if (list.items.length === 0) {
+      if (selectedId && !(deepLinkRef.current && deepLinkRef.current === selectedId)) {
+        selectIncident(null);
+      }
+      return;
+    }
     if (selectedId && list.items.some((item) => item.incident_id === selectedId)) return;
     if (deepLinkRef.current && deepLinkRef.current === selectedId) return;
     selectIncident(list.items[0].incident_id);
@@ -1779,9 +1784,21 @@ export function IncidentsPage() {
 
   const evidence = activeDetail?.evidence ?? [];
   const visibleEvidence = useMemo(() => {
-    const base = activeFocus
+    const filtered = activeFocus
       ? evidence.filter((line) => activeFocus.eventIds.includes(line.event_id))
       : evidence;
+    // 多条规则同时命中同一原始日志行时（如 SEC-003 与 PRIV-002 同命中 sudo /etc/shadow），按 event_id 去重合并高亮
+    const dedupMap = new Map<string, EvidenceLine>();
+    for (const line of filtered) {
+      const existing = dedupMap.get(line.event_id);
+      if (!existing) {
+        dedupMap.set(line.event_id, line);
+      } else {
+        const mergedHighlights = Array.from(new Set([...existing.highlights, ...line.highlights]));
+        dedupMap.set(line.event_id, { ...existing, highlights: mergedHighlights });
+      }
+    }
+    const base = Array.from(dedupMap.values());
     if (evidenceSort === 'time') return base;
     return [...base].sort(
       (a, b) => a.line_number - b.line_number || a.timestamp.localeCompare(b.timestamp),
@@ -2061,7 +2078,7 @@ export function IncidentsPage() {
         onExport={handleExportBatch}
       />
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(340px,380px)_minmax(0,1fr)] lg:items-start">
+      <div className="grid gap-4 lg:grid-cols-[minmax(280px,315px)_minmax(0,1fr)] lg:items-start">
         <IncidentListPanel
           list={list}
           fetching={listFetching}

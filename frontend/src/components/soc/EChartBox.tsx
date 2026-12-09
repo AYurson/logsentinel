@@ -92,14 +92,20 @@ export function EChartBox({
       onChartReadyRef.current?.(instance);
     };
 
+    let resizeRafId: number | null = null;
     const observer = new ResizeObserver(() => {
-      if (chart) chart.resize();
-      else ensureChart();
+      if (resizeRafId !== null) window.cancelAnimationFrame(resizeRafId);
+      resizeRafId = window.requestAnimationFrame(() => {
+        resizeRafId = null;
+        if (chart) chart.resize();
+        else ensureChart();
+      });
     });
     observer.observe(el);
     ensureChart();
 
     return () => {
+      if (resizeRafId !== null) window.cancelAnimationFrame(resizeRafId);
       observer.disconnect();
       chart?.dispose();
       chart = null;

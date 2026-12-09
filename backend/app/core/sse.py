@@ -48,20 +48,30 @@ class SSEEventBus:
         """当前在线订阅者数量（供健康检查 / 运维观测）。"""
         return len(self._subscribers)
 
-    def subscribe(self) -> AsyncIterator[dict[str, Any]]:
+    def subscribe(
+        self, *, heartbeat_seconds: float | None = None
+    ) -> AsyncIterator[dict[str, Any] | None]:
         """订阅事件流（调用时立即注册订阅队列，消除首帧前竞态）。
 
         产出形如 ``{"event": "<name>", "data": {...}}`` 的字典，供路由层转成 SSE 帧。
+        当传入 ``heartbeat_seconds`` 且在超时内无新消息时，直接产出 ``None`` 供路由层下发心跳，
+        避免在外部用 ``asyncio.wait_for(anext(...))`` 误取消生成器导致每 15s 断连。
         消费方退出 ``async for`` 或 ``aclose()`` 后订阅队列会被自动清理。
         """
         loop = asyncio.get_running_loop()
         queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         self._subscribers[queue] = loop
 
-        async def _stream() -> AsyncIterator[dict[str, Any]]:
+        async def _stream() -> AsyncIterator[dict[str, Any] | None]:
             try:
                 while True:
-                    yield await queue.get()
+                    if heartbeat_seconds is None:
+                        yield await queue.get()
+                    else:
+                        try:
+                            yield await asyncio.wait_for(queue.get(), timeout=heartbeat_seconds)
+                        except (asyncio.TimeoutError, TimeoutError):
+                            yield None
             finally:
                 self._subscribers.pop(queue, None)
 

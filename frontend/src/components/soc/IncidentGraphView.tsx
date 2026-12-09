@@ -94,7 +94,7 @@ const TOOLTIP_MONO = 'ui-monospace, Menlo, Consolas, monospace';
 
 const NODE_MIN_SIZE = 24;
 const NODE_MAX_SIZE = 44;
-const NODE_LABEL_MAX = 26;
+const NODE_LABEL_MAX = 18;
 
 /* ------------------------------------------------------------------ */
 /* 工具函数                                                             */
@@ -148,11 +148,73 @@ function nodeSize(value: number, min: number, max: number): number {
   return Math.round(NODE_MIN_SIZE + ratio * (NODE_MAX_SIZE - NODE_MIN_SIZE));
 }
 
-/** 节点越多，力导向的斥力与边长越小，保证默认缩放下能完整落在画布内 */
-function forceParams(nodeCount: number): { repulsion: number[]; edgeLength: number[] } {
-  if (nodeCount > 24) return { repulsion: [90, 220], edgeLength: [50, 90] };
-  if (nodeCount > 12) return { repulsion: [140, 320], edgeLength: [70, 120] };
-  return { repulsion: [200, 420], edgeLength: [90, 150] };
+/** 按攻击链语义将节点分为左→右 4 列：攻击源 IP → 系统账号 → 执行进程 → 敏感文件 / 隐私设备 */
+const KILL_CHAIN_COLUMNS: readonly (readonly GraphNodeCategory[])[] = [
+  ['ip'],
+  ['user'],
+  ['process'],
+  ['file', 'device'],
+];
+
+interface LayeredPosition {
+  x: number;
+  y: number;
+  isRightmost: boolean;
+}
+
+function computeLayeredPositions(nodes: GraphNode[]): Map<string, LayeredPosition> {
+  const buckets: GraphNode[][] = [];
+  for (const cats of KILL_CHAIN_COLUMNS) {
+    const group = nodes
+      .filter((n) => cats.includes(n.category))
+      .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+    if (group.length > 0) buckets.push(group);
+  }
+  const placedIds = new Set(buckets.flat().map((n) => n.id));
+  const leftovers = nodes.filter((n) => !placedIds.has(n.id));
+  if (leftovers.length > 0) buckets.push(leftovers);
+
+  const positions = new Map<string, LayeredPosition>();
+  const colCount = buckets.length;
+  // 固定全局坐标包围盒为 540×300（与画布绘图区 ~574×316 保持 1.8:1 等比），
+  // 避免 ECharts layout:'none' 独立缩放 X/Y 轴引发图元非等比拉伸
+  const xSpan = 540;
+  const ySpan = 300;
+  const yCenter = ySpan / 2;
+
+  buckets.forEach((group, colIdx) => {
+    const x = colCount === 1 ? xSpan / 2 : (colIdx / (colCount - 1)) * xSpan;
+    const isRightmost = colIdx === colCount - 1 && colCount > 1;
+    const count = group.length;
+
+    group.forEach((node, rowIdx) => {
+      let y: number;
+      if (count === 1) {
+        y = yCenter;
+      } else if (count === 2 && buckets.every((b) => b.length <= 2)) {
+        // 全图最高列仅 2 个节点时也撑满 [0, 300]，保证等比不拉伸
+        y = rowIdx === 0 ? 0 : ySpan;
+      } else if (count === 2) {
+        y = rowIdx === 0 ? ySpan * 0.25 : ySpan * 0.75;
+      } else {
+        y = (rowIdx / (count - 1)) * ySpan;
+      }
+      positions.set(node.id, { x: Math.round(x), y: Math.round(y), isRightmost });
+    });
+  });
+
+  return positions;
+}
+
+function shortNodeLabel(name: string, category: GraphNodeCategory): string {
+  if (category === 'file' || category === 'device') {
+    const parts = name.split('/').filter(Boolean);
+    if (parts.length >= 2) {
+      const base = parts[parts.length - 1];
+      return truncate(`…/${base}`, 24);
+    }
+  }
+  return truncate(name, NODE_LABEL_MAX);
 }
 
 /* ------------------------------------------------------------------ */
@@ -231,7 +293,21 @@ export function IncidentGraphView({
     if (nodes.length === 0) return null;
 
     const [minValue, maxValue] = valueExtent(nodes);
-    const force = forceParams(nodes.length);
+    const positions = computeLayeredPositions(nodes);
+
+    // 同一对节点间有多条平行边时分配不同曲率，避免标签与箭头重叠
+    const pairTotals = new Map<string, number>();
+    const pairSeen = new Map<string, number>();
+    // 同源节点向多个同类目标发出相同语义边（如 python3 -> 6 个文件 均标「越权读取」）时，
+    // 仅在中位边显示边标签，避免 6 个相同标签堆叠；悬停/选中仍完整呈现
+    const fanoutCounts = new Map<string, number>();
+    const fanoutSeen = new Map<string, number>();
+    for (const link of links) {
+      const pk = `${link.source}->${link.target}`;
+      pairTotals.set(pk, (pairTotals.get(pk) ?? 0) + 1);
+      const fk = `${link.source}::${link.label}`;
+      fanoutCounts.set(fk, (fanoutCounts.get(fk) ?? 0) + 1);
+    }
 
     const formatTooltip = (params: unknown): string => {
       const info = params as {
@@ -292,30 +368,22 @@ export function IncidentGraphView({
       series: [
         {
           type: 'graph',
-          layout: 'force',
+          layout: 'none',
           roam: true,
           draggable: true,
           cursor: 'pointer',
-          left: 32,
-          right: 32,
-          top: 28,
-          bottom: 28,
+          left: 76,
+          right: 176,
+          top: 46,
+          bottom: 52,
           scaleLimit: { min: 0.5, max: 3 },
-          force: {
-            initLayout: 'circular',
-            repulsion: force.repulsion,
-            edgeLength: force.edgeLength,
-            gravity: 0.08,
-            friction: 0.35,
-            layoutAnimation: true,
-          },
           edgeSymbol: ['none', 'arrow'],
           edgeSymbolSize: [0, 8],
           label: {
             show: true,
-            position: 'right',
-            distance: 6,
-            color: '#D1D5DB',
+            position: 'bottom',
+            distance: 7,
+            color: '#E5E7EB',
             fontFamily: MONO_FAMILY,
             fontSize: 11,
           },
@@ -326,35 +394,38 @@ export function IncidentGraphView({
             color: '#9CA3AF',
             fontFamily: SANS_FAMILY,
             fontSize: 10,
-            backgroundColor: 'rgba(9, 13, 22, 0.82)',
-            borderColor: 'rgba(31, 41, 55, 0.9)',
+            backgroundColor: 'rgba(9, 13, 22, 0.88)',
+            borderColor: 'rgba(31, 41, 55, 0.95)',
             borderWidth: 1,
             borderRadius: 3,
             padding: [2, 5],
           },
-          lineStyle: { width: 1.2, opacity: 0.55 },
-          animationDuration: 450,
-          animationDurationUpdate: 300,
+          lineStyle: { width: 1.4, opacity: 0.65, curveness: 0.06 },
+          animationDuration: 300,
+          animationDurationUpdate: 250,
           emphasis: {
             focus: 'adjacency',
             scale: 1.08,
             itemStyle: { borderWidth: 2.5 },
             label: { color: '#F3F4F6', fontWeight: 600 },
-            edgeLabel: { color: '#F3F4F6' },
-            lineStyle: { width: 2, opacity: 0.95 },
+            edgeLabel: { show: true, color: '#F3F4F6' },
+            lineStyle: { width: 2.2, opacity: 0.95 },
           },
           blur: {
             itemStyle: { opacity: 0.2 },
             label: { opacity: 0.4 },
-            edgeLabel: { opacity: 0.25 },
+            edgeLabel: { opacity: 0.2 },
             lineStyle: { opacity: 0.12 },
           },
           data: nodes.map((node) => {
             const visual = visualOf(node.category);
+            const pos = positions.get(node.id) ?? { x: 300, y: 190, isRightmost: false };
             return {
               id: node.id,
               name: node.name,
               value: node.value,
+              x: pos.x,
+              y: pos.y,
               symbol: visual.symbol,
               symbolSize: nodeSize(node.value, minValue, maxValue),
               cursor: 'pointer',
@@ -363,16 +434,42 @@ export function IncidentGraphView({
                 borderColor: visual.stroke,
                 borderWidth: 1.5,
               },
-              label: { formatter: () => truncate(node.name, NODE_LABEL_MAX) },
+              label: {
+                position: pos.isRightmost ? 'right' : 'bottom',
+                distance: pos.isRightmost ? 10 : 7,
+                formatter: () => shortNodeLabel(node.name, node.category),
+              },
             };
           }),
-          links: links.map((link) => ({
-            source: link.source,
-            target: link.target,
-            value: link.value,
-            lineStyle: { color: DOMAIN_STROKE[link.risk_domain] ?? DOMAIN_STROKE.neutral },
-            label: { formatter: () => link.label },
-          })),
+          links: links.map((link) => {
+            const pk = `${link.source}->${link.target}`;
+            const pTotal = pairTotals.get(pk) ?? 1;
+            const pIdx = pairSeen.get(pk) ?? 0;
+            pairSeen.set(pk, pIdx + 1);
+
+            const fk = `${link.source}::${link.label}`;
+            const fTotal = fanoutCounts.get(fk) ?? 1;
+            const fIdx = fanoutSeen.get(fk) ?? 0;
+            fanoutSeen.set(fk, fIdx + 1);
+
+            const curveness =
+              pTotal > 1 ? (pIdx - (pTotal - 1) / 2) * 0.24 : fTotal >= 3 ? 0.06 : 0.04;
+            const showEdgeLabel = fTotal <= 2 || fIdx === Math.floor(fTotal / 2);
+
+            return {
+              source: link.source,
+              target: link.target,
+              value: link.value,
+              lineStyle: {
+                color: DOMAIN_STROKE[link.risk_domain] ?? DOMAIN_STROKE.neutral,
+                curveness,
+              },
+              label: {
+                show: showEdgeLabel,
+                formatter: () => link.label,
+              },
+            };
+          }),
         },
       ],
     };
