@@ -4,23 +4,47 @@ import {
   ArrowUpDown,
   ChevronLeft,
   ChevronRight,
+  Download,
   Loader2,
+  PanelLeftClose,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
 } from 'lucide-react';
 import {
-  AnalysisSourceBadge,
+  INCIDENT_STATUS_LABELS,
   IncidentStatusBadge,
+  RISK_DOMAIN_LABELS,
   RiskDomainBadge,
+  SEVERITY_LABELS,
   SeverityBadge,
 } from '../../components/soc/Badges';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { cx, formatDuration, formatUtcCompact } from '../../lib/format';
-import type { BatchSummary, Incident, IncidentPage } from '../../types/api';
+import { FilterSelect } from '../../components/ui/FilterSelect';
+import { cx } from '../../lib/format';
+import {
+  RISK_DOMAINS,
+  type BatchSummary,
+  type Incident,
+  type IncidentPage,
+  type IncidentStatus,
+  type ReportFormat,
+  type RiskDomain,
+  type Severity,
+} from '../../types/api';
+
+const SEVERITIES: readonly Severity[] = ['critical', 'high', 'medium', 'low'];
+const INCIDENT_STATUSES: readonly IncidentStatus[] = [
+  'open',
+  'investigating',
+  'confirmed',
+  'false_positive',
+  'resolved',
+];
 
 export type EmptyKind = 'baseline' | 'running' | 'filtered' | 'no-data' | 'error';
 export type IncidentSortMode = 'time' | 'severity';
+export type FilterValue<T> = T | 'all';
 
 const PAGE_SIZE = 20;
 
@@ -32,6 +56,16 @@ const SEVERITY_RANK: Record<Incident['severity'], number> = {
   info: 1,
 };
 
+export function sortIncidents(items: readonly Incident[], sortMode: IncidentSortMode): Incident[] {
+  return [...items].sort((a, b) => {
+    if (sortMode === 'severity') {
+      const rankDiff = (SEVERITY_RANK[b.severity] ?? 0) - (SEVERITY_RANK[a.severity] ?? 0);
+      if (rankDiff !== 0) return rankDiff;
+    }
+    return b.last_seen.localeCompare(a.last_seen);
+  });
+}
+
 function IncidentCard({
   incident,
   active,
@@ -41,10 +75,6 @@ function IncidentCard({
   active: boolean;
   onSelect: (incidentId: string) => void;
 }) {
-  const span = `${formatUtcCompact(incident.first_seen)} → ${formatUtcCompact(incident.last_seen)} · ${formatDuration(
-    incident.first_seen,
-    incident.last_seen,
-  )}`;
   return (
     <li>
       <button
@@ -68,13 +98,7 @@ function IncidentCard({
         <span className="flex flex-wrap items-center gap-1.5">
           <SeverityBadge severity={incident.severity} />
           <RiskDomainBadge riskDomain={incident.risk_domain} />
-          {incident.analysis_source ? (
-            <AnalysisSourceBadge source={incident.analysis_source} compact className="ml-auto" />
-          ) : null}
-          <IncidentStatusBadge
-            status={incident.status}
-            className={incident.analysis_source ? undefined : 'ml-auto'}
-          />
+          <IncidentStatusBadge status={incident.status} className="ml-auto" />
         </span>
         <span
           className="mt-1.5 line-clamp-2 block text-[13px] font-medium leading-snug text-ink"
@@ -82,20 +106,9 @@ function IncidentCard({
         >
           {incident.title}
         </span>
-        <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5 text-[11px]">
-          <dt className="text-ink-faint">主机</dt>
-          <dd className="mono truncate text-ink-muted" title={incident.host}>
-            {incident.host || '—'}
-          </dd>
-          <dt className="text-ink-faint">链路</dt>
-          <dd className="mono text-ink-muted">
-            {incident.stages.length} 阶段 · {incident.alert_count} 告警
-          </dd>
-          <dt className="text-ink-faint">跨度</dt>
-          <dd className="mono truncate text-ink-muted" title={span}>
-            {span}
-          </dd>
-        </dl>
+        <span className="mono mt-1.5 block truncate text-[11px] text-ink-faint">
+          {incident.host || '—'} · {incident.stages.length} 阶段 · {incident.alert_count} 告警
+        </span>
       </button>
     </li>
   );
@@ -123,11 +136,14 @@ function ListEmptyState({
         <p className="mt-2 text-[13px] font-medium text-fg-baseline">零高危事件 · 基线洁净</p>
         <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">
           {batch
-            ? `批次「${batch.name}」共解析 ${batch.total_events} 条日志，触发告警 ${batch.total_alerts} 条。`
-            : '该批次未关联出任何安全或隐私事件。'}
+            ? `共解析 ${batch.total_events} 条日志，触发告警 ${batch.total_alerts} 条。`
+            : '该批次未关联出安全或隐私事件。'}
         </p>
         {hasActiveFilters ? (
-          <p className="mt-1 text-[11px] text-ink-faint">当前筛选条件下同样为空。</p>
+          <button type="button" className="btn mt-2" onClick={onResetFilters}>
+            <RotateCcw className="h-3 w-3" aria-hidden="true" />
+            重置筛选
+          </button>
         ) : null}
       </div>
     );
@@ -137,8 +153,7 @@ function ListEmptyState({
       <EmptyState
         className="px-4 py-10"
         icon={<Loader2 className="h-4 w-4 animate-spin text-info" aria-hidden="true" />}
-        title="批次仍在回放分析中"
-        description="关联出的事件会通过 SSE 实时推送，列表将自动刷新。"
+        title="回放分析中"
       />
     );
   }
@@ -162,8 +177,7 @@ function ListEmptyState({
     return (
       <EmptyState
         className="px-4 py-10"
-        title="当前筛选条件下没有事件"
-        description="可放宽风险域 / 严重级别 / 处置状态筛选后重试。"
+        title="无匹配事件"
         action={
           <button type="button" className="btn" onClick={onResetFilters}>
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -176,11 +190,10 @@ function ListEmptyState({
   return (
     <EmptyState
       className="px-4 py-10"
-      title="尚未关联出任何事件"
-      description="启动仿真剧本回放或上传日志后，跨日志关联出的事件会出现在这里。"
+      title="暂无关联事件"
       action={
         <Link className="btn" to="/ingest">
-          日志接入与回放
+          前往日志接入
         </Link>
       }
     />
@@ -199,9 +212,18 @@ export interface IncidentListPanelProps {
   onPageChange: (page: number) => void;
   emptyKind: EmptyKind | null;
   batch: BatchSummary | null;
+  riskDomain: FilterValue<RiskDomain>;
+  severity: FilterValue<Severity>;
+  status: FilterValue<IncidentStatus>;
+  onRiskDomainChange: (value: FilterValue<RiskDomain>) => void;
+  onSeverityChange: (value: FilterValue<Severity>) => void;
+  onStatusChange: (value: FilterValue<IncidentStatus>) => void;
   hasActiveFilters: boolean;
   onResetFilters: () => void;
   onRetry: () => void;
+  exportingFormat: ReportFormat | null;
+  onExport: (format: ReportFormat) => void;
+  onClose: () => void;
 }
 
 export function IncidentListPanel({
@@ -216,23 +238,22 @@ export function IncidentListPanel({
   onPageChange,
   emptyKind,
   batch,
+  riskDomain,
+  severity,
+  status,
+  onRiskDomainChange,
+  onSeverityChange,
+  onStatusChange,
   hasActiveFilters,
   onResetFilters,
   onRetry,
+  exportingFormat,
+  onExport,
+  onClose,
 }: IncidentListPanelProps) {
   const total = list?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const scope = batch ? `批次「${batch.name}」` : '全部批次';
-
-  const items = list
-    ? [...list.items].sort((a, b) => {
-        if (sortMode === 'severity') {
-          const rankDiff = (SEVERITY_RANK[b.severity] ?? 0) - (SEVERITY_RANK[a.severity] ?? 0);
-          if (rankDiff !== 0) return rankDiff;
-        }
-        return b.last_seen.localeCompare(a.last_seen);
-      })
-    : [];
+  const items = list ? sortIncidents(list.items, sortMode) : [];
 
   return (
     <aside
@@ -240,18 +261,16 @@ export function IncidentListPanel({
       aria-label="事件列表"
     >
       <div className="panel-head items-center">
-        <div className="min-w-0">
+        <div className="flex min-w-0 items-center gap-2">
           <h2 className="panel-title">事件列表</h2>
-          <p className="panel-note truncate" title={`${scope} · 共 ${total} 起事件`}>
-            {scope} · 共 {total} 起
-          </p>
+          <span className="mono text-[11px] text-ink-faint">{total}</span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             className="btn h-7 px-2 text-[11px]"
             onClick={() => onSortModeChange(sortMode === 'time' ? 'severity' : 'time')}
-            title={sortMode === 'time' ? '当前按最近活动排序，点击切换为危急度优先' : '当前按危急度排序，点击切换为最新活动'}
+            title={sortMode === 'time' ? '按最新活动排序，点击切换危急度' : '按危急度排序，点击切换最新活动'}
           >
             <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
             {sortMode === 'time' ? '最新' : '危急'}
@@ -261,11 +280,65 @@ export function IncidentListPanel({
             className="btn h-7 px-2 text-[11px]"
             onClick={onRetry}
             disabled={fetching}
-            title="手动刷新事件列表"
+            title="刷新"
+            aria-label="刷新事件列表"
           >
             <RefreshCw className={cx('h-3 w-3', fetching && 'animate-spin')} aria-hidden="true" />
           </button>
+          <button
+            type="button"
+            className="btn h-7 px-2 text-[11px]"
+            onClick={onClose}
+            title="收起事件列表"
+            aria-label="收起事件列表"
+          >
+            <PanelLeftClose className="h-3.5 w-3.5" aria-hidden="true" />
+            收起
+          </button>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
+        <FilterSelect
+          label="域"
+          value={riskDomain}
+          options={[
+            { value: 'all', label: '全部' },
+            ...RISK_DOMAINS.map((value) => ({ value, label: RISK_DOMAIN_LABELS[value] })),
+          ]}
+          onChange={(value) => onRiskDomainChange(value as FilterValue<RiskDomain>)}
+        />
+        <FilterSelect
+          label="级别"
+          value={severity}
+          options={[
+            { value: 'all', label: '全部' },
+            ...SEVERITIES.map((value) => ({ value, label: SEVERITY_LABELS[value] })),
+          ]}
+          onChange={(value) => onSeverityChange(value as FilterValue<Severity>)}
+        />
+        <FilterSelect
+          label="状态"
+          value={status}
+          options={[
+            { value: 'all', label: '全部' },
+            ...INCIDENT_STATUSES.map((value) => ({
+              value,
+              label: INCIDENT_STATUS_LABELS[value],
+            })),
+          ]}
+          onChange={(value) => onStatusChange(value as FilterValue<IncidentStatus>)}
+        />
+        {hasActiveFilters ? (
+          <button
+            type="button"
+            className="btn h-7 px-2 text-[11px]"
+            onClick={onResetFilters}
+          >
+            <RotateCcw className="h-3 w-3" aria-hidden="true" />
+            重置
+          </button>
+        ) : null}
       </div>
 
       <div className="max-h-[420px] min-h-0 flex-1 overflow-y-auto lg:max-h-none">
@@ -281,10 +354,10 @@ export function IncidentListPanel({
             />
           ) : (
             <ul className="flex flex-col gap-1.5 p-2" aria-hidden="true">
-              {[0, 1, 2, 3, 4].map((index) => (
+              {[0, 1, 2, 3].map((index) => (
                 <li
                   key={index}
-                  className="h-[104px] animate-pulse rounded-md border border-line bg-surface-raised/40"
+                  className="h-[88px] animate-pulse rounded-md border border-line bg-surface-raised/40"
                 />
               ))}
             </ul>
@@ -314,28 +387,51 @@ export function IncidentListPanel({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-line px-3 py-2">
-        <span className="mono text-[11px] text-ink-faint">
-          第 {Math.min(page, totalPages)} / {totalPages} 页
-        </span>
-        <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-2.5 py-2">
+        <div className="flex items-center gap-1">
           <button
             type="button"
             className="btn h-7 px-2 text-[11px]"
-            disabled={page <= 1 || fetching}
-            onClick={() => onPageChange(page - 1)}
+            disabled={exportingFormat !== null}
+            onClick={() => onExport('markdown')}
+            title="导出当前批次 Markdown 报告"
           >
-            <ChevronLeft className="h-3 w-3" aria-hidden="true" />
-            上一页
+            <Download className="h-3 w-3" aria-hidden="true" />
+            {exportingFormat === 'markdown' ? '…' : 'MD'}
           </button>
           <button
             type="button"
             className="btn h-7 px-2 text-[11px]"
+            disabled={exportingFormat !== null}
+            onClick={() => onExport('html')}
+            title="导出当前批次 HTML 报告"
+          >
+            <Download className="h-3 w-3" aria-hidden="true" />
+            {exportingFormat === 'html' ? '…' : 'HTML'}
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1">
+          <span className="mono mr-1 text-[11px] text-ink-faint">
+            {Math.min(page, totalPages)}/{totalPages}
+          </span>
+          <button
+            type="button"
+            className="btn h-7 px-1.5 text-[11px]"
+            disabled={page <= 1 || fetching}
+            onClick={() => onPageChange(page - 1)}
+            aria-label="上一页"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="btn h-7 px-1.5 text-[11px]"
             disabled={page >= totalPages || fetching}
             onClick={() => onPageChange(page + 1)}
+            aria-label="下一页"
           >
-            下一页
-            <ChevronRight className="h-3 w-3" aria-hidden="true" />
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>

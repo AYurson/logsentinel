@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
+  BarChart3,
   FileSearch,
+  Layers,
   LayoutDashboard,
   ListChecks,
   Menu,
   Play,
   RefreshCw,
   ShieldAlert,
+  Terminal,
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -30,141 +32,83 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  {
-    to: '/',
-    label: '态势总览',
-    icon: LayoutDashboard,
-    end: true,
-  },
-  {
-    to: '/ingest',
-    label: '日志接入与回放',
-    icon: Play,
-  },
-  {
-    to: '/incidents',
-    label: '安全与隐私事件',
-    icon: ShieldAlert,
-  },
-  {
-    to: '/logs',
-    label: '原始日志检索',
-    icon: FileSearch,
-  },
-  {
-    to: '/rules',
-    label: '规则管理',
-    icon: ListChecks,
-  },
+  { to: '/', label: '态势总览', icon: LayoutDashboard, end: true },
+  { to: '/analytics', label: '风险统计', icon: BarChart3 },
+  { to: '/incidents', label: '事件调查', icon: ShieldAlert },
+  { to: '/ingest', label: '回放与上传', icon: Play },
+  { to: '/api-ingest', label: 'API 接入', icon: Terminal },
+  { to: '/batches', label: '批次管理', icon: Layers },
+  { to: '/logs', label: '日志检索', icon: FileSearch },
+  { to: '/rules', label: '规则管理', icon: ListChecks },
 ];
 
-const HEALTH_META: Record<HealthStatus, { label: string; dot: string; text: string; hint: string }> = {
-  checking: {
-    label: '检测中',
-    dot: 'bg-info',
-    text: 'text-ink-muted',
-    hint: '正在探测 GET /api/v1/health',
-  },
-  online: {
-    label: '在线',
-    dot: 'bg-baseline',
-    text: 'text-ink',
-    hint: 'GET /api/v1/health 响应正常',
-  },
-  offline: {
-    label: '离线',
-    dot: 'bg-ink-faint',
-    text: 'text-ink-muted',
-    hint: '后端未启动或不可达，请检查 127.0.0.1:8000',
-  },
+const HEALTH_META: Record<HealthStatus, { label: string; dot: string; text: string }> = {
+  checking: { label: '检测中', dot: 'bg-info', text: 'text-ink-muted' },
+  online: { label: '在线', dot: 'bg-baseline', text: 'text-ink-muted' },
+  offline: { label: '离线', dot: 'bg-security-critical', text: 'text-fg-critical' },
 };
 
-const STREAM_META: Record<StreamStatus, { label: string; dot: string; text: string; hint: string }> = {
-  connecting: {
-    label: '连接中',
-    dot: 'bg-info',
-    text: 'text-ink-muted',
-    hint: '正在订阅 /api/v1/stream/events',
-  },
-  live: {
-    label: '实时',
-    dot: 'bg-baseline',
-    text: 'text-baseline',
-    hint: 'SSE 已连接，实时接收回放进度与告警推送',
-  },
-  unavailable: {
-    label: '不可用',
-    dot: 'bg-caution',
-    text: 'text-caution',
-    hint: 'SSE 暂不可用，后台按退避自动重连；REST 查询不受影响',
-  },
+const STREAM_LABEL: Record<StreamStatus, string> = {
+  connecting: 'SSE 连接中',
+  live: 'SSE 实时推送已连接',
+  unavailable: 'SSE 暂不可用，后台自动重连',
 };
 
 function BrandMark() {
   return (
-    <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" role="img" aria-label="LogSentinel">
-      <path fill="#F43F5E" d="M11 2.6 4 5.4v6.1c0 4.6 3 8.3 7 9.9z" />
-      <path fill="#A855F7" d="M13 2.6l7 2.8v6.1c0 4.6-3 8.3-7 9.9z" />
+    <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0" aria-hidden="true">
+      <defs>
+        <clipPath id="ls-brand-left">
+          <rect x="0" y="0" width="12" height="24" />
+        </clipPath>
+        <clipPath id="ls-brand-right">
+          <rect x="12" y="0" width="12" height="24" />
+        </clipPath>
+      </defs>
+      <path
+        d="M12 2.5 20 5.6v6.1c0 4.9-3.4 8.7-8 9.8-4.6-1.1-8-4.9-8-9.8V5.6L12 2.5Z"
+        fill="#F43F5E"
+        fillOpacity="0.16"
+        stroke="#F43F5E"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+        clipPath="url(#ls-brand-left)"
+      />
+      <path
+        d="M12 2.5 20 5.6v6.1c0 4.9-3.4 8.7-8 9.8-4.6-1.1-8-4.9-8-9.8V5.6L12 2.5Z"
+        fill="#A855F7"
+        fillOpacity="0.16"
+        stroke="#A855F7"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+        clipPath="url(#ls-brand-right)"
+      />
+      <line x1="12" y1="6.5" x2="12" y2="17.5" stroke="#1F2937" strokeWidth="1" />
     </svg>
   );
 }
 
-function Lamp({ tone, pulse = false }: { tone: string; pulse?: boolean }) {
-  return (
-    <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
-      {pulse ? (
-        <span className={cx('absolute inline-flex h-full w-full animate-ping rounded-full opacity-60', tone)} />
-      ) : null}
-      <span className={cx('relative inline-flex h-2 w-2 rounded-full', tone)} />
-    </span>
-  );
-}
-
-function StatusCell({
-  label,
-  className = '',
-  children,
-}: {
-  label: string;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div
-      className={cx(
-        'flex h-14 items-center gap-2 border-l border-line px-2.5 first:border-l-0 sm:px-4',
-        className,
-      )}
-    >
-      <span className="hidden text-[11px] text-ink-faint md:inline">{label}</span>
-      {children}
-    </div>
-  );
-}
-
 export function Layout() {
-  const location = useLocation();
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const health = useBackendHealth();
+  const { pathname } = useLocation();
   const { streamStatus } = useSoc();
+  const health = useBackendHealth();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const headerStackRef = useRef<HTMLDivElement>(null);
+  const mobileAsideRef = useRef<HTMLElement>(null);
   const mobileMenuBtnRef = useRef<HTMLButtonElement>(null);
-  const asideRef = useRef<HTMLElement>(null);
-  const wasMobileNavOpenRef = useRef(false);
 
-  const current = NAV_ITEMS.find((item) => item.to === location.pathname) ?? NAV_ITEMS[0];
+  const current =
+    NAV_ITEMS.find((item) => (item.end ? pathname === item.to : pathname.startsWith(item.to))) ??
+    NAV_ITEMS[0];
 
-  // 路由切换后回到顶部并收起移动端抽屉
   useEffect(() => {
-    window.scrollTo(0, 0);
     setMobileNavOpen(false);
-  }, [location.pathname]);
+  }, [pathname]);
 
-  // 同步顶部吸顶高度（含动态出现的回放控制条），供 IncidentsPage sticky 定位精准对齐
   useEffect(() => {
     const el = headerStackRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (!el) return;
     const sync = () => {
       document.documentElement.style.setProperty('--header-h', `${el.offsetHeight}px`);
     };
@@ -174,35 +118,30 @@ export function Layout() {
     return () => observer.disconnect();
   }, []);
 
-  // 移动端抽屉焦点管理：打开时锁滚动并响应 Esc/Tab 圈闭，关闭时归还焦点
   useEffect(() => {
-    if (!mobileNavOpen) {
-      if (wasMobileNavOpenRef.current) {
-        wasMobileNavOpenRef.current = false;
-        mobileMenuBtnRef.current?.focus();
-      }
-      return;
-    }
-    wasMobileNavOpenRef.current = true;
+    if (!mobileNavOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
-    const closeBtn = asideRef.current?.querySelector<HTMLButtonElement>('[data-mobile-close]');
-    closeBtn?.focus();
+    const focusables = () =>
+      Array.from(
+        mobileAsideRef.current?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      );
+
+    mobileAsideRef.current?.querySelector<HTMLButtonElement>('[data-mobile-close]')?.focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        event.preventDefault();
         setMobileNavOpen(false);
         return;
       }
-      if (event.key !== 'Tab' || !asideRef.current) return;
-      const focusables = Array.from(
-        asideRef.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled])'),
-      );
-      if (focusables.length === 0) return;
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
+      if (event.key !== 'Tab') return;
+      const list = focusables();
+      if (list.length === 0) return;
+      const first = list[0];
+      const last = list[list.length - 1];
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
@@ -216,37 +155,39 @@ export function Layout() {
     return () => {
       document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKeyDown);
+      mobileMenuBtnRef.current?.focus();
     };
   }, [mobileNavOpen]);
+
+  const statusHint = [
+    `后端：${HEALTH_META[health.status].label}${health.database ? ` (${health.database})` : ''}`,
+    STREAM_LABEL[streamStatus],
+    health.checkedAt ? `检测于 ${formatClockMs(health.checkedAt)}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
       {mobileNavOpen ? (
         <div
-          className="fixed inset-0 z-20 bg-black/60 lg:hidden"
+          className="fixed inset-0 z-40 bg-black/60 lg:hidden"
           onClick={() => setMobileNavOpen(false)}
           aria-hidden="true"
         />
       ) : null}
 
       <aside
-        ref={asideRef}
+        ref={mobileAsideRef}
         className={cx(
-          'fixed inset-y-0 left-0 z-30 flex w-56 flex-col border-r border-line bg-canvas transition-transform duration-200 lg:translate-x-0',
+          'fixed inset-y-0 left-0 z-50 flex w-56 flex-col border-r border-line bg-surface-sunken transition-transform duration-150 lg:z-20 lg:translate-x-0',
           mobileNavOpen ? 'translate-x-0' : '-translate-x-full',
         )}
         aria-label="主导航"
       >
         <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line px-4">
           <BrandMark />
-          <div className="min-w-0">
-            <p className="truncate text-[14px] font-semibold leading-tight tracking-tight text-ink">
-              LogSentinel
-            </p>
-            <p className="mt-0.5 truncate text-[11px] leading-tight text-ink-faint">
-              安全与隐私日志运营中心
-            </p>
-          </div>
+          <p className="truncate text-[15px] font-semibold tracking-tight text-ink">LogSentinel</p>
           <button
             type="button"
             data-mobile-close
@@ -259,8 +200,7 @@ export function Layout() {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-4">
-          <p className="px-2 pb-2 text-[11px] font-medium text-ink-faint">核心视图</p>
-          <ul className="space-y-0.5">
+          <ul className="space-y-1">
             {NAV_ITEMS.map((item) => (
               <li key={item.to}>
                 <NavLink
@@ -268,9 +208,9 @@ export function Layout() {
                   end={item.end}
                   className={({ isActive }) =>
                     cx(
-                      'group relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] transition-colors',
+                      'group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] transition-colors',
                       isActive
-                        ? 'bg-surface text-ink'
+                        ? 'bg-surface font-medium text-ink'
                         : 'text-ink-muted hover:bg-surface/60 hover:text-ink',
                     )
                   }
@@ -306,8 +246,8 @@ export function Layout() {
 
       <div className="flex min-h-screen flex-col lg:pl-56">
         <div ref={headerStackRef} className="sticky top-0 z-10">
-          <header className="flex h-14 items-center justify-between gap-2 border-b border-line bg-canvas px-3 sm:px-4 lg:px-6">
-            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <header className="flex h-14 items-center justify-between gap-3 border-b border-line bg-canvas px-4 lg:px-8">
+            <div className="flex min-w-0 items-center gap-2.5">
               <button
                 ref={mobileMenuBtnRef}
                 type="button"
@@ -317,71 +257,46 @@ export function Layout() {
               >
                 <Menu className="h-4 w-4" aria-hidden="true" />
               </button>
-              <h1 className="shrink-0 whitespace-nowrap text-[14px] font-semibold tracking-tight text-ink sm:text-[16px]">
+              <h1 className="shrink-0 whitespace-nowrap text-[16px] font-semibold tracking-tight text-ink">
                 {current.label}
               </h1>
             </div>
 
-            <div className="flex shrink-0 items-center">
-              <StatusCell label="当前批次">
-                <BatchSelector />
-              </StatusCell>
+            <div className="flex shrink-0 items-center gap-3">
+              <BatchSelector />
 
-              <StatusCell label="SSE" className="hidden sm:flex">
-                <span
-                  className="flex items-center gap-2"
-                  role="status"
-                  aria-live="polite"
-                  title={STREAM_META[streamStatus].hint}
-                >
-                  <Lamp tone={STREAM_META[streamStatus].dot} pulse={streamStatus === 'live'} />
-                  <span className={cx('text-[12px]', STREAM_META[streamStatus].text)}>
-                    {STREAM_META[streamStatus].label}
-                  </span>
-                </span>
-              </StatusCell>
-
-              <StatusCell label="后端" className="hidden sm:flex">
-                <span
-                  className="flex items-center gap-2"
-                  role="status"
-                  aria-live="polite"
-                  title={HEALTH_META[health.status].hint}
-                >
-                  <Lamp tone={HEALTH_META[health.status].dot} />
-                  <span className={cx('text-[12px]', HEALTH_META[health.status].text)}>
-                    {HEALTH_META[health.status].label}
-                  </span>
-                  {health.status === 'online' && health.database ? (
-                    <span className="mono hidden text-[11px] text-ink-faint xl:inline">
-                      {health.database}
-                    </span>
+              <button
+                type="button"
+                onClick={health.recheck}
+                className="hidden items-center gap-2 rounded-md border border-line bg-surface px-2.5 py-1 text-[12px] transition-colors hover:border-line-strong sm:inline-flex"
+                aria-label="重新检测后端健康状态"
+                title={statusHint}
+              >
+                <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                  {health.status === 'online' && streamStatus === 'live' ? (
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-baseline opacity-40" />
                   ) : null}
-                </span>
-                <button
-                  type="button"
-                  onClick={health.recheck}
-                  className="rounded p-1 text-ink-faint transition-colors hover:text-ink"
-                  aria-label="重新检测后端健康状态"
-                  title={
-                    health.checkedAt
-                      ? `上次检测 ${formatClockMs(health.checkedAt)} · 点击重新检测`
-                      : '点击检测后端健康状态'
-                  }
-                >
-                  <RefreshCw
-                    className={cx('h-3.5 w-3.5', health.rechecking && 'animate-spin')}
-                    aria-hidden="true"
+                  <span
+                    className={cx(
+                      'relative inline-flex h-2 w-2 rounded-full',
+                      HEALTH_META[health.status].dot,
+                    )}
                   />
-                </button>
-              </StatusCell>
+                </span>
+                <span className={HEALTH_META[health.status].text}>
+                  {HEALTH_META[health.status].label}
+                </span>
+                {health.rechecking ? (
+                  <RefreshCw className="h-3 w-3 animate-spin text-ink-faint" aria-hidden="true" />
+                ) : null}
+              </button>
             </div>
           </header>
 
           <ReplayControlBar />
         </div>
 
-        <main className="mx-auto w-full max-w-[1680px] flex-1 px-3 py-4 sm:px-4 lg:px-6 lg:py-5">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
           <Outlet />
         </main>
       </div>

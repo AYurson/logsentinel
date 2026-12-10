@@ -99,11 +99,10 @@ export function ScenarioCard({
             {isBaselineScenario(scenario) ? (
               <span className="inline-flex items-center gap-1 rounded border border-baseline/40 bg-baseline/10 px-1.5 py-0.5 text-[11px] font-medium leading-none text-fg-baseline">
                 <span className="h-1.5 w-1.5 rounded-full bg-baseline" aria-hidden="true" />
-                零误报基线验证
+                零误报基线
               </span>
             ) : null}
           </div>
-          <p className="mono mt-1 text-[11px] text-ink-faint">{scenario.scenario_id}</p>
         </div>
         <span className="mono shrink-0 text-[11px] text-ink-muted">
           {formatCount(totalLines)} 行
@@ -139,27 +138,7 @@ export function ScenarioCard({
               <dd className="text-ink">{formatCount(lines)}</dd>
             </div>
           ))}
-          <div className="flex items-center gap-1.5">
-            <dt className="text-ink-faint">合计</dt>
-            <dd className="text-ink">{formatCount(totalLines)}</dd>
-          </div>
         </dl>
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] text-ink-faint">预期触发</span>
-        {scenario.expected_alerts.length > 0 ? (
-          scenario.expected_alerts.map((ruleId) => (
-            <span key={ruleId} className="chip">
-              {ruleId}
-            </span>
-          ))
-        ) : (
-          <span className="text-[11px] text-fg-baseline">零告警</span>
-        )}
-        <span className="mono ml-auto text-[11px] text-ink-faint">
-          预期事件链 {formatCount(scenario.expected_incidents)}
-        </span>
       </div>
 
       {isLive ? (

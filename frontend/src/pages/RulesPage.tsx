@@ -77,18 +77,6 @@ export function RulesPage() {
     [rules],
   );
 
-  const stats = useMemo(
-    () => ({
-      total: rules.length,
-      enabled: rules.filter((rule) => rule.enabled).length,
-      security: rules.filter((rule) => rule.risk_domain === 'security').length,
-      privacy: rules.filter((rule) => rule.risk_domain === 'privacy').length,
-      correlation: rules.filter((rule) => rule.rule_type === 'correlation').length,
-      android: rules.filter((rule) => rule.platform === 'android').length,
-    }),
-    [rules],
-  );
-
   const visibleRules = useMemo(() => {
     const needle = keyword.trim().toLowerCase();
     return sortedRules.filter((rule) => {
@@ -151,25 +139,6 @@ export function RulesPage() {
     [applyRule],
   );
 
-  const statItems: { label: string; value: number; hint: string; dot?: string }[] = [
-    { label: '总规则数', value: stats.total, hint: 'YAML + 覆盖' },
-    { label: '已启用', value: stats.enabled, hint: 'enabled' },
-    {
-      label: '安全域规则',
-      value: stats.security,
-      hint: 'security',
-      dot: 'bg-security-critical',
-    },
-    {
-      label: '隐私域规则',
-      value: stats.privacy,
-      hint: 'privacy',
-      dot: 'bg-privacy-sensitive',
-    },
-    { label: '跨源关联规则', value: stats.correlation, hint: 'correlation' },
-    { label: 'Android 契约规则', value: stats.android, hint: 'android 二期' },
-  ];
-
   const showSkeleton = loading && !loadedOnce;
 
   const emptyContent = hasActiveFilters ? (
@@ -228,30 +197,8 @@ export function RulesPage() {
   }
 
   return (
-    <div className="space-y-3">
-      <section className="panel overflow-hidden" aria-label="规则库统计">
-        <div className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 xl:grid-cols-6">
-          {statItems.map((item) => (
-            <div key={item.label} className="bg-surface px-4 py-3">
-              <div className="flex items-center gap-2">
-                {item.dot ? (
-                  <span
-                    className={cx('h-1.5 w-1.5 shrink-0 rounded-full', item.dot)}
-                    aria-hidden="true"
-                  />
-                ) : null}
-                <span className="truncate text-[12px] text-ink-muted">{item.label}</span>
-              </div>
-              <p className="mono mt-2 text-[22px] font-medium leading-none text-ink">
-                {formatCount(item.value)}
-              </p>
-              <p className="mono mt-1.5 truncate text-[11px] text-ink-faint">{item.hint}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="panel px-3 py-2.5" aria-label="规则筛选">
+    <div className="space-y-4">
+      <section className="panel px-4 py-3" aria-label="规则筛选">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <div className="relative min-w-[220px] flex-1">
             <Search
@@ -288,7 +235,7 @@ export function RulesPage() {
               { value: '', label: '全部' },
               ...RISK_DOMAINS.map((domain) => ({
                 value: domain,
-                label: `${domain} · ${RISK_DOMAIN_LABELS[domain]}`,
+                label: RISK_DOMAIN_LABELS[domain],
               })),
             ]}
           />
@@ -300,7 +247,7 @@ export function RulesPage() {
               { value: '', label: '全部' },
               ...RULE_TYPES.map((type) => ({
                 value: type,
-                label: `${type} · ${RULE_TYPE_LABELS[type]}`,
+                label: RULE_TYPE_LABELS[type],
               })),
             ]}
           />

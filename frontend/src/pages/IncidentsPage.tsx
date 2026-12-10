@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RefreshCw,
+  RotateCcw,
+} from 'lucide-react';
 import {
   analyzeIncident,
   getIncidentDetail,
@@ -28,9 +36,14 @@ import type {
 import { AnalysisPanel } from './incidents/AnalysisPanel';
 import { ChainGraphSection } from './incidents/ChainGraphSection';
 import { EvidencePanel, type ActiveFocus } from './incidents/EvidencePanel';
-import { FilterToolbar, type FilterValue } from './incidents/FilterToolbar';
 import { IncidentHeader } from './incidents/IncidentHeader';
-import { IncidentListPanel, type EmptyKind, type IncidentSortMode } from './incidents/IncidentListPanel';
+import {
+  IncidentListPanel,
+  sortIncidents,
+  type EmptyKind,
+  type FilterValue,
+  type IncidentSortMode,
+} from './incidents/IncidentListPanel';
 import { InvestigationPlaceholder } from './incidents/InvestigationPlaceholder';
 
 const PAGE_SIZE = 20;
@@ -74,6 +87,7 @@ export function IncidentsPage() {
   const [severity, setSeverity] = useState<FilterValue<Severity>>('all');
   const [status, setStatus] = useState<FilterValue<IncidentStatus>>('all');
   const [sortMode, setSortMode] = useState<IncidentSortMode>('time');
+  const [listOpen, setListOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [listReloadToken, setListReloadToken] = useState(0);
   const [listState, setListState] = useState<{ key: string; data: IncidentPage } | null>(null);
@@ -122,6 +136,14 @@ export function IncidentsPage() {
   const hasActiveFilters = riskDomain !== 'all' || severity !== 'all' || status !== 'all';
   const listKey = `${selectedBatchId ?? '*'}|${riskDomain}|${severity}|${status}|${page}`;
   const list = listState?.key === listKey ? listState.data : null;
+  const sortedItems = useMemo(
+    () => (list ? sortIncidents(list.items, sortMode) : []),
+    [list, sortMode],
+  );
+  const currentIndex = useMemo(
+    () => (selectedId ? sortedItems.findIndex((item) => item.incident_id === selectedId) : -1),
+    [sortedItems, selectedId],
+  );
 
   const resetFilters = useCallback(() => {
     setRiskDomain('all');
@@ -590,40 +612,115 @@ export function IncidentsPage() {
     );
   })();
 
+  const totalIncidents = list?.total ?? 0;
+
   return (
     <div className="flex flex-col gap-4">
-      <FilterToolbar
-        riskDomain={riskDomain}
-        severity={severity}
-        status={status}
-        onRiskDomainChange={setRiskDomain}
-        onSeverityChange={setSeverity}
-        onStatusChange={setStatus}
-        hasActiveFilters={hasActiveFilters}
-        onResetFilters={resetFilters}
-        exportScope={selectedBatch ? selectedBatch.name : '全部批次'}
-        exportingFormat={exportingFormat}
-        exportNotice={exportNotice}
-        onExport={(fmt) => void runExport(fmt)}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className={cx('btn', listOpen && 'btn-active')}
+            aria-expanded={listOpen}
+            aria-controls="incident-list-sidebar"
+            onClick={() => setListOpen((open) => !open)}
+          >
+            {listOpen ? (
+              <PanelLeftClose className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <PanelLeftOpen className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>事件列表</span>
+            <span className="mono text-[11px] text-ink-faint">{totalIncidents}</span>
+          </button>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(280px,315px)_minmax(0,1fr)] lg:items-start">
-        <IncidentListPanel
-          list={list}
-          fetching={listFetching}
-          error={listError}
-          selectedId={selectedId}
-          sortMode={sortMode}
-          onSortModeChange={setSortMode}
-          onSelect={(id) => selectIncident(id, true)}
-          page={page}
-          onPageChange={setPage}
-          emptyKind={emptyKind}
-          batch={selectedBatch}
-          hasActiveFilters={hasActiveFilters}
-          onResetFilters={resetFilters}
-          onRetry={() => setListReloadToken((token) => token + 1)}
-        />
+          {hasActiveFilters ? (
+            <button type="button" className="btn" onClick={resetFilters}>
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              重置筛选
+            </button>
+          ) : null}
+
+          {exportNotice ? (
+            <span
+              role="status"
+              className={cx(
+                'text-[12px]',
+                exportNotice.tone === 'error' ? 'text-fg-critical' : 'text-fg-baseline',
+              )}
+            >
+              {exportNotice.text}
+            </span>
+          ) : null}
+        </div>
+
+        {sortedItems.length > 1 && currentIndex >= 0 ? (
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              className="btn"
+              disabled={currentIndex <= 0}
+              onClick={() => selectIncident(sortedItems[currentIndex - 1].incident_id)}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              上一件
+            </button>
+            <span className="mono px-1.5 text-[12px] text-ink-faint">
+              {currentIndex + 1} / {sortedItems.length}
+            </span>
+            <button
+              type="button"
+              className="btn"
+              disabled={currentIndex >= sortedItems.length - 1}
+              onClick={() => selectIncident(sortedItems[currentIndex + 1].incident_id)}
+            >
+              下一件
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+      </div>
+
+      <div
+        className={cx(
+          'grid gap-4 lg:items-start',
+          listOpen ? 'lg:grid-cols-[320px_minmax(0,1fr)]' : 'grid-cols-1',
+        )}
+      >
+        {listOpen ? (
+          <div id="incident-list-sidebar" className="min-w-0">
+            <IncidentListPanel
+              list={list}
+              fetching={listFetching}
+              error={listError}
+              selectedId={selectedId}
+              sortMode={sortMode}
+              onSortModeChange={setSortMode}
+              onSelect={(id) => {
+                selectIncident(id, true);
+                if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches) {
+                  setListOpen(false);
+                }
+              }}
+              page={page}
+              onPageChange={setPage}
+              emptyKind={emptyKind}
+              batch={selectedBatch}
+              riskDomain={riskDomain}
+              severity={severity}
+              status={status}
+              onRiskDomainChange={setRiskDomain}
+              onSeverityChange={setSeverity}
+              onStatusChange={setStatus}
+              hasActiveFilters={hasActiveFilters}
+              onResetFilters={resetFilters}
+              onRetry={() => setListReloadToken((token) => token + 1)}
+              exportingFormat={exportingFormat}
+              onExport={(fmt) => void runExport(fmt)}
+              onClose={() => setListOpen(false)}
+            />
+          </div>
+        ) : null}
         <div
           ref={detailPaneRef}
           className="flex min-w-0 scroll-mt-[calc(var(--header-h,56px)+12px)] flex-col gap-4"

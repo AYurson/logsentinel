@@ -9,7 +9,16 @@ import { SocProvider } from './context/SocContext';
 const DashboardPage = lazy(() =>
   import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
 );
+const AnalyticsPage = lazy(() =>
+  import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })),
+);
 const IngestPage = lazy(() => import('./pages/IngestPage').then((m) => ({ default: m.IngestPage })));
+const ApiIngestPage = lazy(() =>
+  import('./pages/ApiIngestPage').then((m) => ({ default: m.ApiIngestPage })),
+);
+const BatchesPage = lazy(() =>
+  import('./pages/BatchesPage').then((m) => ({ default: m.BatchesPage })),
+);
 const IncidentsPage = lazy(() =>
   import('./pages/IncidentsPage').then((m) => ({ default: m.IncidentsPage })),
 );
@@ -59,15 +68,14 @@ export class RouteErrorBoundary extends Component<{ children: ReactNode }, Error
 
 function RouteFallback() {
   return (
-    <div className="panel px-4 py-8 text-center font-mono text-[11px] text-ink-faint" role="status">
-      正在加载视图模块…
+    <div className="panel px-4 py-8 text-center font-mono text-[12px] text-ink-faint" role="status">
+      正在加载视图…
     </div>
   );
 }
 
 /**
- * LogSentinel 主路由树（docs/architecture.md 9.2 节五大页面）
- * 采用路由级懒加载拆包，统一包裹在 SocProvider 与 RouteErrorBoundary 中。
+ * LogSentinel 主路由树（一页一焦点，路由级懒加载拆包）。
  */
 export default function App() {
   return (
@@ -77,8 +85,11 @@ export default function App() {
           <Routes>
             <Route element={<Layout />}>
               <Route index element={<DashboardPage />} />
-              <Route path="ingest" element={<IngestPage />} />
+              <Route path="analytics" element={<AnalyticsPage />} />
               <Route path="incidents" element={<IncidentsPage />} />
+              <Route path="ingest" element={<IngestPage />} />
+              <Route path="api-ingest" element={<ApiIngestPage />} />
+              <Route path="batches" element={<BatchesPage />} />
               <Route path="logs" element={<LogsPage />} />
               <Route path="rules" element={<RulesPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
