@@ -17,7 +17,7 @@ export function CapabilityPanel() {
         title="自定义 OpenAI 兼容 LLM 模型与 API Key"
       >
         <SlidersHorizontal
-          className="h-4 w-4 shrink-0 text-ink-muted transition-colors group-hover:text-info"
+          className="h-4 w-4 shrink-0 text-ink-faint/80 transition-colors group-hover:text-ink-muted"
           aria-hidden="true"
         />
         <div className="min-w-0 flex-1">

@@ -6,8 +6,8 @@ import type { GraphNodeCategory, RiskDomain, SourceType } from '../types/api';
 export const CHART_COLORS = {
   security: '#F43F5E',
   securityHigh: '#F97316',
-  privacy: '#A855F7',
-  privacyMagenta: '#EC4899',
+  privacy: '#479A9E',
+  privacyMagenta: '#6A8CAF',
   neutral: '#10B981',
   info: '#38BDF8',
   caution: '#F59E0B',
@@ -23,12 +23,12 @@ export const CHART_COLORS = {
   inkFaint: '#7C8799',
 } as const;
 
-/** 日志源占比配色（避开安全红与隐私紫语义） */
+/** 日志源占比配色（低对比度钢蓝/灰绿/岩灰色阶，与安全红与隐私青清晰区分） */
 export const SOURCE_COLORS: Record<SourceType, string> = {
-  auth: '#38BDF8',
-  syslog: '#0EA5E9',
-  auditd: '#94A3B8',
-  logcat: '#2DD4BF',
+  auth: '#5A8AB5',
+  syslog: '#7896B2',
+  auditd: '#8E9BAC',
+  logcat: '#6B9B8E',
 };
 
 export const SOURCE_FALLBACK_COLOR = '#475569';

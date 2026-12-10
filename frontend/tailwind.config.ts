@@ -5,7 +5,7 @@ import type { Config } from 'tailwindcss';
  *
  * 取值严格对应 docs/architecture.md 9.1 节：
  * - 画布 / 卡片 / 边框 / 文字四级中性色；
- * - 风险域语义双色：security（红 / 橙）与 privacy（紫 / 洋红）互不混用；
+ * - 风险域语义双色：security（红 / 橙）与 privacy（低饱和矿石青 / 柔和灰蓝，禁用紫色）互不混用；
  * - baseline（正常基线）与 info（信息级）只表达状态；
  * - fg.* 为深色表面上的高对比前景字色令牌（>= 9:1），避免各组件自行跨出令牌体系。
  */
@@ -35,8 +35,8 @@ const config: Config = {
           high: '#F97316',
         },
         privacy: {
-          sensitive: '#A855F7',
-          magenta: '#EC4899',
+          sensitive: '#479A9E',
+          magenta: '#6A8CAF',
         },
         baseline: '#10B981',
         info: '#38BDF8',
@@ -46,8 +46,8 @@ const config: Config = {
           high: '#FDBA74',
           caution: '#FCD34D',
           info: '#7DD3FC',
-          sensitive: '#D8B4FE',
-          magenta: '#F9A8D4',
+          sensitive: '#8EC6C9',
+          magenta: '#A3BDD4',
           baseline: '#6EE7B7',
         },
       },

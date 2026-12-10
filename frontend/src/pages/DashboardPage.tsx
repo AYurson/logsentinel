@@ -464,7 +464,7 @@ export function DashboardPage() {
                           {alert.title}
                         </span>
                         <ChevronRight
-                          className="h-4 w-4 shrink-0 text-ink-faint transition-transform group-hover:translate-x-0.5 group-hover:text-info"
+                          className="h-4 w-4 shrink-0 text-ink-faint/80 transition-transform group-hover:translate-x-0.5 group-hover:text-ink-muted"
                           aria-hidden="true"
                         />
                       </Link>

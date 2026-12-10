@@ -300,7 +300,7 @@ export function LlmConfigModal() {
       >
         <div className="panel-head items-center bg-surface">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-info/30 bg-info/10 text-info">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line-strong bg-surface-raised text-ink-muted">
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
             </span>
             <div className="min-w-0">

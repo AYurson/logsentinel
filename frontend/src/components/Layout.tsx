@@ -9,6 +9,7 @@ import {
   Menu,
   Play,
   RefreshCw,
+  Shield,
   ShieldAlert,
   Terminal,
   X,
@@ -56,35 +57,12 @@ const STREAM_LABEL: Record<StreamStatus, string> = {
 
 function BrandMark() {
   return (
-    <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0" aria-hidden="true">
-      <defs>
-        <clipPath id="ls-brand-left">
-          <rect x="0" y="0" width="12" height="24" />
-        </clipPath>
-        <clipPath id="ls-brand-right">
-          <rect x="12" y="0" width="12" height="24" />
-        </clipPath>
-      </defs>
-      <path
-        d="M12 2.5 20 5.6v6.1c0 4.9-3.4 8.7-8 9.8-4.6-1.1-8-4.9-8-9.8V5.6L12 2.5Z"
-        fill="#F43F5E"
-        fillOpacity="0.16"
-        stroke="#F43F5E"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-        clipPath="url(#ls-brand-left)"
-      />
-      <path
-        d="M12 2.5 20 5.6v6.1c0 4.9-3.4 8.7-8 9.8-4.6-1.1-8-4.9-8-9.8V5.6L12 2.5Z"
-        fill="#A855F7"
-        fillOpacity="0.16"
-        stroke="#A855F7"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-        clipPath="url(#ls-brand-right)"
-      />
-      <line x1="12" y1="6.5" x2="12" y2="17.5" stroke="#1F2937" strokeWidth="1" />
-    </svg>
+    <span
+      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-line-strong/80 bg-surface text-ink-muted"
+      aria-hidden="true"
+    >
+      <Shield className="h-3.5 w-3.5" strokeWidth={1.75} />
+    </span>
   );
 }
 
@@ -221,15 +199,17 @@ export function Layout() {
                         aria-hidden="true"
                         className={cx(
                           'absolute inset-y-2 left-0 w-0.5 rounded-full',
-                          isActive ? 'bg-info' : 'bg-transparent',
+                          isActive ? 'bg-ink-muted/80' : 'bg-transparent',
                         )}
                       />
                       <item.icon
                         className={cx(
-                          'h-4 w-4 shrink-0',
-                          isActive ? 'text-info' : 'text-ink-faint group-hover:text-ink-muted',
+                          'h-4 w-4 shrink-0 transition-colors',
+                          isActive
+                            ? 'text-ink-muted'
+                            : 'text-ink-faint/75 group-hover:text-ink-muted',
                         )}
-                        strokeWidth={1.75}
+                        strokeWidth={1.65}
                         aria-hidden="true"
                       />
                       <span className="truncate">{item.label}</span>
