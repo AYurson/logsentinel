@@ -6,6 +6,7 @@ import { RISK_DOMAIN_LABELS } from '../components/soc/Badges';
 import { EChartBox } from '../components/soc/EChartBox';
 import { EmptyState } from '../components/ui/EmptyState';
 import { useSoc } from '../context/SocContext';
+import { useTheme } from '../context/ThemeContext';
 import { cx, describeError, formatCount, formatUtcCompact } from '../lib/format';
 import { sourceColorOf } from '../theme/chart';
 import type { DashboardOverview, RiskDomain } from '../types/api';
@@ -19,6 +20,7 @@ const DOMAIN_DOT_CLASS: Record<RiskDomain, string> = {
 
 export function AnalyticsPage() {
   const navigate = useNavigate();
+  const { theme } = useTheme();
   const { selectedBatchId, dataVersion } = useSoc();
 
   const [overview, setOverview] = useState<DashboardOverview | null>(null);
@@ -46,12 +48,12 @@ export function AnalyticsPage() {
   }, [fetchOverview, dataVersion]);
 
   const resourceOption = useMemo(
-    () => buildResourceOption(overview?.top_sensitive_resources ?? []),
-    [overview],
+    () => buildResourceOption(overview?.top_sensitive_resources ?? [], theme),
+    [overview, theme],
   );
   const sourceOption = useMemo(
-    () => buildSourceOption(overview?.source_distribution ?? [], overview?.total_events ?? 0),
-    [overview],
+    () => buildSourceOption(overview?.source_distribution ?? [], overview?.total_events ?? 0, theme),
+    [overview, theme],
   );
 
   if (error && !overview) {
@@ -116,7 +118,7 @@ export function AnalyticsPage() {
                 <li key={item.source_type} className="flex items-center gap-2.5 text-[12px]">
                   <span
                     className="h-2.5 w-2.5 shrink-0 rounded-sm"
-                    style={{ backgroundColor: sourceColorOf(item.source_type) }}
+                    style={{ backgroundColor: sourceColorOf(item.source_type, theme) }}
                     aria-hidden="true"
                   />
                   <span className="mono text-ink-muted">{item.source_type}</span>

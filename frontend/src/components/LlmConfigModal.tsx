@@ -286,7 +286,7 @@ export function LlmConfigModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-[2px] sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="llm-config-modal-title"

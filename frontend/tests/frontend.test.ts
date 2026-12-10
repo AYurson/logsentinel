@@ -30,7 +30,16 @@ import {
   buildTimelineOption,
   toTimelineRows,
 } from '../src/pages/dashboard/chartOptions';
-import { CHART_COLORS, chartTooltipRow, withAlpha } from '../src/theme/chart';
+import {
+  CHART_COLORS,
+  chartTooltipRow,
+  getChartColors,
+  getGraphCategoryVisuals,
+  getRiskDomainChartColors,
+  getSourceColors,
+  sourceColorOf,
+  withAlpha,
+} from '../src/theme/chart';
 
 test('parseUtc treats naive ISO timestamps consistently as UTC', () => {
   const withZ = parseUtc('2026-12-01T02:14:03Z');
@@ -175,6 +184,39 @@ test('batch metadata mappings and report filename parsing stay consistent', () =
   );
 });
 
+
+/** 解析 hex / rgba 颜色色相；灰阶返回 null，用于断言浅色色板无紫/洋红。 */
+function hueOfCssColor(color: string): number | null {
+  let rgb: [number, number, number] | null = null;
+  if (color.startsWith('#')) {
+    const clean = color.slice(1);
+    if (clean.length === 6) {
+      rgb = [
+        Number.parseInt(clean.slice(0, 2), 16),
+        Number.parseInt(clean.slice(2, 4), 16),
+        Number.parseInt(clean.slice(4, 6), 16),
+      ];
+    }
+  } else {
+    const match = color.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+    if (match) {
+      rgb = [Number(match[1]), Number(match[2]), Number(match[3])];
+    }
+  }
+  if (!rgb) return null;
+  const [r, g, b] = rgb;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  if (delta === 0) return null;
+  let hue: number;
+  if (max === r) hue = ((g - b) / delta) % 6;
+  else if (max === g) hue = (b - r) / delta + 2;
+  else hue = (r - g) / delta + 4;
+  hue *= 60;
+  return hue < 0 ? hue + 360 : hue;
+}
+
 test('chart theme helpers and ECharts option builders produce structured tooltips cleanly', () => {
   assert.equal(withAlpha('#F43F5E', 0.25), 'rgba(244, 63, 94, 0.25)');
   const rowHtml = chartTooltipRow('安全威胁', '4', CHART_COLORS.security);
@@ -199,6 +241,104 @@ test('chart theme helpers and ECharts option builders produce structured tooltip
     { resource_target: '/etc/shadow', resource_type: 'file', risk_domain: 'privacy', count: 3 },
   ]);
   assert.ok(resOpt && Array.isArray(resOpt.series) && resOpt.series.length === 1);
+});
+
+test('light theme palette is high-contrast, purple-free, and drives chart option colors', () => {
+  const dark = getChartColors('dark');
+  const light = getChartColors('light');
+  assert.notDeepEqual(light, dark);
+  assert.equal(light.surface, '#FFFFFF');
+  assert.equal(light.ink, '#0A0A0C');
+  assert.equal(light.lineStrong, '#18181B');
+  assert.equal(light.security, '#C81E1E');
+  assert.equal(light.privacy, '#0F666C');
+
+  const forbidden = ['#A855F7', '#EC4899', '#D8B4FE', '#C084FC', '#8B5CF6', '#F472B6'];
+  const lightGraph = getGraphCategoryVisuals('light');
+  const lightValues = [
+    ...Object.values(light),
+    ...Object.values(getSourceColors('light')),
+    ...Object.values(getRiskDomainChartColors('light')),
+    ...Object.values(lightGraph).flatMap((visual) => [visual.stroke, visual.fill]),
+  ];
+  for (const value of lightValues) {
+    assert.ok(
+      !forbidden.some((hex) => value.toUpperCase().includes(hex)),
+      `浅色配色不得包含紫色/洋红：${value}`,
+    );
+    const hue = hueOfCssColor(value);
+    if (hue !== null) {
+      assert.ok(
+        hue < 250 || hue > 340,
+        `浅色配色色相 ${hue.toFixed(1)} 落在紫色/洋红区间：${value}`,
+      );
+    }
+  }
+  assert.notDeepEqual(lightGraph, getGraphCategoryVisuals('dark'));
+  assert.equal(lightGraph.ip.stroke, light.security);
+  assert.equal(sourceColorOf('auth'), '#5A8AB5');
+  assert.equal(sourceColorOf('auth', 'light'), '#1E4E79');
+  assert.ok(chartTooltipRow('安全威胁', '4', light.security, 'light').includes(light.ink));
+
+  const timeline = buildTimelineOption(
+    toTimelineRows([
+      { timestamp: '2026-12-01T02:14:00Z', security: 3, privacy: 1 },
+      { timestamp: '2026-12-01T02:16:00Z', security: 2, privacy: 4 },
+    ]),
+    'light',
+  ) as {
+    tooltip: { backgroundColor?: string; borderColor?: string; extraCssText?: string };
+    series: Array<{
+      lineStyle?: { color?: string };
+      areaStyle?: { color?: string | { type?: string } };
+    }>;
+  };
+  assert.equal(timeline.tooltip.backgroundColor, '#FFFFFF');
+  assert.equal(timeline.tooltip.borderColor, '#18181B');
+  assert.ok(timeline.tooltip.extraCssText?.includes('box-shadow:none'));
+  assert.equal(timeline.series[0]?.lineStyle?.color, light.security);
+  assert.equal(timeline.series[1]?.lineStyle?.color, light.privacy);
+  // 浅色面积填充为纯色墨洗（无渐变），深色仍保留原有纵向渐变。
+  assert.equal(typeof timeline.series[0]?.areaStyle?.color, 'string');
+  const darkTimeline = buildTimelineOption(
+    toTimelineRows([
+      { timestamp: '2026-12-01T02:14:00Z', security: 3, privacy: 1 },
+      { timestamp: '2026-12-01T02:16:00Z', security: 2, privacy: 4 },
+    ]),
+  ) as { series: Array<{ areaStyle?: { color?: string | { type?: string } } }> };
+  assert.equal(typeof darkTimeline.series[0]?.areaStyle?.color, 'object');
+
+  const resource = buildResourceOption(
+    [{ resource_target: '/etc/shadow', resource_type: 'file', risk_domain: 'privacy', count: 3 }],
+    'light',
+  ) as {
+    tooltip: { backgroundColor?: string; borderColor?: string };
+    series: Array<{ data: Array<{ itemStyle: { color: string } }> }>;
+  };
+  assert.equal(resource.tooltip.backgroundColor, '#FFFFFF');
+  assert.equal(resource.tooltip.borderColor, '#18181B');
+  assert.equal(
+    resource.series[0]?.data[0]?.itemStyle.color,
+    getRiskDomainChartColors('light').privacy,
+  );
+
+  const source = buildSourceOption(
+    [{ source_type: 'auth', count: 280, ratio: 0.456 }],
+    614,
+    'light',
+  ) as {
+    tooltip: { backgroundColor?: string; borderColor?: string };
+    series: Array<{ data: Array<{ itemStyle: { color: string } }> }>;
+  };
+  assert.equal(source.tooltip.backgroundColor, '#FFFFFF');
+  assert.equal(source.tooltip.borderColor, '#18181B');
+  assert.equal(source.series[0]?.data[0]?.itemStyle.color, sourceColorOf('auth', 'light'));
+
+  const defaultSource = buildSourceOption(
+    [{ source_type: 'auth', count: 280, ratio: 0.456 }],
+    614,
+  ) as { tooltip: { backgroundColor?: string } };
+  assert.equal(defaultSource.tooltip.backgroundColor, CHART_COLORS.surface);
 });
 
 test('React UI components render accessible markup, GFM tables, and safe links', () => {

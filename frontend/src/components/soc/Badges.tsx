@@ -24,7 +24,7 @@ import type {
  */
 
 const BADGE_BASE =
-  'inline-flex items-center gap-1.5 whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-medium leading-none';
+  'badge-shell inline-flex items-center gap-1.5 whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-medium leading-none';
 
 const DOT_BASE = 'h-1.5 w-1.5 flex-none rounded-full';
 

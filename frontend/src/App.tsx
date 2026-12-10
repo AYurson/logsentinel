@@ -5,6 +5,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { EmptyState } from './components/ui/EmptyState';
 import { SocProvider } from './context/SocContext';
+import { ThemeProvider } from './context/ThemeContext';
 
 const DashboardPage = lazy(() =>
   import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
@@ -79,24 +80,26 @@ function RouteFallback() {
  */
 export default function App() {
   return (
-    <SocProvider>
-      <RouteErrorBoundary>
-        <Suspense fallback={<RouteFallback />}>
-          <Routes>
-            <Route element={<Layout />}>
-              <Route index element={<DashboardPage />} />
-              <Route path="analytics" element={<AnalyticsPage />} />
-              <Route path="incidents" element={<IncidentsPage />} />
-              <Route path="ingest" element={<IngestPage />} />
-              <Route path="api-ingest" element={<ApiIngestPage />} />
-              <Route path="batches" element={<BatchesPage />} />
-              <Route path="logs" element={<LogsPage />} />
-              <Route path="rules" element={<RulesPage />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Route>
-          </Routes>
-        </Suspense>
-      </RouteErrorBoundary>
-    </SocProvider>
+    <ThemeProvider>
+      <SocProvider>
+        <RouteErrorBoundary>
+          <Suspense fallback={<RouteFallback />}>
+            <Routes>
+              <Route element={<Layout />}>
+                <Route index element={<DashboardPage />} />
+                <Route path="analytics" element={<AnalyticsPage />} />
+                <Route path="incidents" element={<IncidentsPage />} />
+                <Route path="ingest" element={<IngestPage />} />
+                <Route path="api-ingest" element={<ApiIngestPage />} />
+                <Route path="batches" element={<BatchesPage />} />
+                <Route path="logs" element={<LogsPage />} />
+                <Route path="rules" element={<RulesPage />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Route>
+            </Routes>
+          </Suspense>
+        </RouteErrorBoundary>
+      </SocProvider>
+    </ThemeProvider>
   );
 }

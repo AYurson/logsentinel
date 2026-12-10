@@ -3,25 +3,21 @@ import type { ECElementEvent, ECharts, EChartsOption, ElementEvent } from 'echar
 import { RotateCcw, X } from 'lucide-react';
 import { cx, escapeHtml, truncateText } from '../../lib/format';
 import {
-  CHART_COLORS,
   CHART_MONO,
   CHART_SANS,
-  GRAPH_CATEGORY_VISUALS,
   chartTooltipRow,
+  getChartColors,
+  getGraphCategoryVisuals,
   withAlpha,
 } from '../../theme/chart';
+import type { GraphCategoryVisual } from '../../theme/chart';
+import { useTheme } from '../../context/ThemeContext';
 import type { GraphNode, GraphNodeCategory, IncidentGraph, RiskDomain } from '../../types/api';
 import { NODE_CATEGORY_LABELS, RISK_DOMAIN_LABELS } from './Badges';
 import { EChartBox } from './EChartBox';
 import { computeLayeredPositions } from './graphLayout';
 
 const CATEGORY_ORDER: GraphNodeCategory[] = ['ip', 'user', 'process', 'file', 'device'];
-
-const EDGE_DOMAIN_STROKE: Record<RiskDomain, string> = {
-  security: CHART_COLORS.security,
-  privacy: CHART_COLORS.privacy,
-  neutral: CHART_COLORS.edgeNeutral,
-};
 
 const NODE_MIN_SIZE = 24;
 const NODE_MAX_SIZE = 42;
@@ -55,8 +51,7 @@ function shortNodeLabel(name: string, category: GraphNodeCategory, maxChars: num
   return truncateText(name, Math.min(NODE_LABEL_MAX, maxChars));
 }
 
-function CategoryGlyph({ category }: { category: GraphNodeCategory }) {
-  const visual = GRAPH_CATEGORY_VISUALS[category];
+function CategoryGlyph({ visual }: { visual: GraphCategoryVisual }) {
   const paint = { stroke: visual.stroke, strokeWidth: 1.2, fill: visual.fill };
   return (
     <svg className="h-2.5 w-2.5 flex-none" viewBox="0 0 10 10" aria-hidden="true">
@@ -90,6 +85,7 @@ export function IncidentGraphView({
   className,
   height = 420,
 }: IncidentGraphViewProps) {
+  const { theme } = useTheme();
   const [chart, setChart] = useState<ECharts | null>(null);
   const [hiddenCategories, setHiddenCategories] = useState<Set<GraphNodeCategory>>(() => new Set());
   const [containerWidth, setContainerWidth] = useState(720);
@@ -134,6 +130,14 @@ export function IncidentGraphView({
   const option = useMemo<EChartsOption | null>(() => {
     if (visibleNodes.length === 0) return null;
 
+    const colors = getChartColors(theme);
+    const visuals = getGraphCategoryVisuals(theme);
+    const edgeStroke: Record<RiskDomain, string> = {
+      security: colors.security,
+      privacy: colors.privacy,
+      neutral: colors.edgeNeutral,
+    };
+
     const [minValue, maxValue] = valueExtent(visibleNodes);
     const positions = computeLayeredPositions(visibleNodes);
 
@@ -167,14 +171,19 @@ export function IncidentGraphView({
         const target = nodeById.get(link.target)?.name ?? link.target;
         return (
           `<div style="min-width:200px">` +
-          `<div style="font-size:12px;color:${CHART_COLORS.ink}">${escapeHtml(truncateText(source, 26))}` +
-          `<span style="color:${CHART_COLORS.inkFaint}"> → </span>${escapeHtml(truncateText(target, 26))}</div>` +
-          `<div style="margin-top:2px;font-size:11px;color:${CHART_COLORS.inkMuted}">${escapeHtml(
+          `<div style="font-size:12px;color:${colors.ink}">${escapeHtml(truncateText(source, 26))}` +
+          `<span style="color:${colors.inkFaint}"> → </span>${escapeHtml(truncateText(target, 26))}</div>` +
+          `<div style="margin-top:2px;font-size:11px;color:${colors.inkMuted}">${escapeHtml(
             link.label || '关联关系',
           )}</div>` +
-          `<div style="margin-top:6px;padding-top:5px;border-top:1px solid ${CHART_COLORS.line}">` +
-          chartTooltipRow(escapeHtml('关联告警'), escapeHtml(`${link.alert_ids.length} 条`)) +
-          chartTooltipRow(escapeHtml('关联事件'), escapeHtml(`${link.value}`)) +
+          `<div style="margin-top:6px;padding-top:5px;border-top:1px solid ${colors.line}">` +
+          chartTooltipRow(
+            escapeHtml('关联告警'),
+            escapeHtml(`${link.alert_ids.length} 条`),
+            undefined,
+            theme,
+          ) +
+          chartTooltipRow(escapeHtml('关联事件'), escapeHtml(`${link.value}`), undefined, theme) +
           `</div></div>`
         );
       }
@@ -186,17 +195,22 @@ export function IncidentGraphView({
       const catLabel = NODE_CATEGORY_LABELS[node.category] ?? node.category;
       return (
         `<div style="min-width:200px">` +
-        `<div style="font-size:12px;font-weight:600;color:${CHART_COLORS.ink};overflow-wrap:anywhere;word-break:normal">${escapeHtml(
+        `<div style="font-size:12px;font-weight:600;color:${colors.ink};overflow-wrap:anywhere;word-break:normal">${escapeHtml(
           node.name,
         )}</div>` +
-        `<div style="margin-top:2px;font-size:11px;color:${CHART_COLORS.inkMuted}">${escapeHtml(catLabel)} · ${escapeHtml(
+        `<div style="margin-top:2px;font-size:11px;color:${colors.inkMuted}">${escapeHtml(catLabel)} · ${escapeHtml(
           RISK_DOMAIN_LABELS[node.risk_domain] ?? '未知风险域',
         )}</div>` +
-        `<div style="margin-top:6px;padding-top:5px;border-top:1px solid ${CHART_COLORS.line}">` +
-        chartTooltipRow(escapeHtml('关联事件'), escapeHtml(`${node.value}`)) +
-        chartTooltipRow(escapeHtml('可联动证据'), escapeHtml(`${node.event_ids.length} 条`)) +
+        `<div style="margin-top:6px;padding-top:5px;border-top:1px solid ${colors.line}">` +
+        chartTooltipRow(escapeHtml('关联事件'), escapeHtml(`${node.value}`), undefined, theme) +
+        chartTooltipRow(
+          escapeHtml('可联动证据'),
+          escapeHtml(`${node.event_ids.length} 条`),
+          undefined,
+          theme,
+        ) +
         `</div>` +
-        `<div style="margin-top:6px;font-size:11px;color:${CHART_COLORS.inkFaint}">点击节点联动下方日志证据</div>` +
+        `<div style="margin-top:6px;font-size:11px;color:${colors.inkFaint}">点击节点联动下方日志证据</div>` +
         `</div>`
       );
     };
@@ -205,12 +219,15 @@ export function IncidentGraphView({
       tooltip: {
         trigger: 'item',
         confine: true,
-        backgroundColor: CHART_COLORS.surfaceSunken,
-        borderColor: CHART_COLORS.line,
+        backgroundColor: theme === 'light' ? colors.surface : colors.surfaceSunken,
+        borderColor: theme === 'light' ? colors.lineStrong : colors.line,
         borderWidth: 1,
         padding: [8, 10],
-        textStyle: { color: CHART_COLORS.ink, fontSize: 12, fontFamily: CHART_SANS },
-        extraCssText: `border-radius:6px;box-shadow:0 10px 28px ${withAlpha(CHART_COLORS.canvas, 0.72)};`,
+        textStyle: { color: colors.ink, fontSize: 12, fontFamily: CHART_SANS },
+        extraCssText:
+          theme === 'light'
+            ? 'border-radius:4px;box-shadow:none;'
+            : `border-radius:6px;box-shadow:0 10px 28px ${withAlpha(colors.canvas, 0.72)};`,
         formatter: formatTooltip,
       },
       series: [
@@ -233,7 +250,7 @@ export function IncidentGraphView({
             show: true,
             position: 'bottom',
             distance: 7,
-            color: CHART_COLORS.inkLabel,
+            color: colors.inkLabel,
             fontFamily: CHART_MONO,
             fontSize: 11,
           },
@@ -241,11 +258,13 @@ export function IncidentGraphView({
             show: true,
             position: 'middle',
             distance: 4,
-            color: CHART_COLORS.inkMuted,
+            color: colors.inkMuted,
             fontFamily: CHART_SANS,
             fontSize: 11,
-            backgroundColor: withAlpha(CHART_COLORS.canvas, 0.9),
-            borderColor: withAlpha(CHART_COLORS.line, 0.95),
+            backgroundColor:
+              theme === 'light' ? 'rgba(255, 255, 255, 0.96)' : withAlpha(colors.canvas, 0.9),
+            borderColor:
+              theme === 'light' ? withAlpha(colors.lineStrong, 0.4) : withAlpha(colors.line, 0.95),
             borderWidth: 1,
             borderRadius: 3,
             padding: [2, 5],
@@ -257,8 +276,8 @@ export function IncidentGraphView({
             focus: 'adjacency',
             scale: 1.08,
             itemStyle: { borderWidth: 2.5 },
-            label: { color: CHART_COLORS.ink, fontWeight: 600 },
-            edgeLabel: { show: true, color: CHART_COLORS.ink },
+            label: { color: colors.ink, fontWeight: 600 },
+            edgeLabel: { show: true, color: colors.ink },
             lineStyle: { width: 2.2, opacity: 0.95 },
           },
           blur: {
@@ -268,7 +287,7 @@ export function IncidentGraphView({
             lineStyle: { opacity: 0.12 },
           },
           data: visibleNodes.map((node) => {
-            const visual = GRAPH_CATEGORY_VISUALS[node.category];
+            const visual = visuals[node.category];
             const pos = positions.get(node.id) ?? { x: 280, y: 150, isRightmost: false };
             return {
               id: node.id,
@@ -317,7 +336,7 @@ export function IncidentGraphView({
               target: link.target,
               value: link.value,
               lineStyle: {
-                color: EDGE_DOMAIN_STROKE[link.risk_domain] ?? EDGE_DOMAIN_STROKE.neutral,
+                color: edgeStroke[link.risk_domain] ?? edgeStroke.neutral,
                 curveness,
               },
               label: {
@@ -329,7 +348,7 @@ export function IncidentGraphView({
         },
       ],
     };
-  }, [visibleNodes, visibleLinks, nodeById, containerWidth]);
+  }, [visibleNodes, visibleLinks, nodeById, containerWidth, theme]);
 
   const handleChartReady = useCallback((instance: ECharts) => {
     chartRef.current = instance;
@@ -391,6 +410,7 @@ export function IncidentGraphView({
   const legendCategories = CATEGORY_ORDER.filter(
     (category) => (categoryCounts.get(category) ?? 0) > 0,
   );
+  const visuals = getGraphCategoryVisuals(theme);
 
   return (
     <div className={cx('flex flex-col', className)}>
@@ -412,7 +432,7 @@ export function IncidentGraphView({
                     : 'border-line bg-surface-raised/60 text-ink-muted hover:border-line-strong hover:text-ink',
                 )}
               >
-                <CategoryGlyph category={category} />
+                <CategoryGlyph visual={visuals[category]} />
                 <span>{NODE_CATEGORY_LABELS[category]}</span>
                 <span className="mono text-ink-faint">{categoryCounts.get(category) ?? 0}</span>
               </button>

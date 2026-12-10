@@ -1,7 +1,13 @@
 import { Link } from 'react-router-dom';
+import { useTheme } from '../../context/ThemeContext';
+import type { ThemeMode } from '../../context/ThemeContext';
 import { ArrowRight, Pause, Play, Square } from 'lucide-react';
 import { cx, formatCount } from '../../lib/format';
-import { SOURCE_FALLBACK_COLOR, sourceColorOf } from '../../theme/chart';
+import {
+  LIGHT_SOURCE_FALLBACK_COLOR,
+  SOURCE_FALLBACK_COLOR,
+  sourceColorOf,
+} from '../../theme/chart';
 import type {
   BatchSummary,
   ReplayProgress,
@@ -31,9 +37,13 @@ const FILE_SOURCE: Record<string, SourceType> = {
   logcat: 'logcat',
 };
 
-function fileColor(filename: string): string {
+function fileColor(filename: string, theme: ThemeMode = 'dark'): string {
   const sourceType = FILE_SOURCE[filename.toLowerCase()];
-  return sourceType ? sourceColorOf(sourceType) : SOURCE_FALLBACK_COLOR;
+  return sourceType
+    ? sourceColorOf(sourceType, theme)
+    : theme === 'light'
+      ? LIGHT_SOURCE_FALLBACK_COLOR
+      : SOURCE_FALLBACK_COLOR;
 }
 
 function isBaselineScenario(scenario: ScenarioManifest): boolean {
@@ -70,6 +80,7 @@ export function ScenarioCard({
   controlPending,
   onControl,
 }: ScenarioCardProps) {
+  const { theme } = useTheme();
   const composition = Object.entries(scenario.line_counts).filter(
     ([filename, lines]) => filename !== 'total' && lines > 0,
   );
@@ -118,7 +129,7 @@ export function ScenarioCard({
               key={filename}
               style={{
                 width: `${totalLines > 0 ? (lines / totalLines) * 100 : 0}%`,
-                backgroundColor: fileColor(filename),
+                backgroundColor: fileColor(filename, theme),
               }}
               title={`${filename} · ${formatCount(lines)} 行`}
             />
@@ -130,7 +141,7 @@ export function ScenarioCard({
               <dt className="flex items-center gap-1.5 text-ink-muted">
                 <span
                   className="h-2 w-2 shrink-0 rounded-sm"
-                  style={{ backgroundColor: fileColor(filename) }}
+                  style={{ backgroundColor: fileColor(filename, theme) }}
                   aria-hidden="true"
                 />
                 {filename}

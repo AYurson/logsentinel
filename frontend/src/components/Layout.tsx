@@ -7,15 +7,18 @@ import {
   LayoutDashboard,
   ListChecks,
   Menu,
+  Moon,
   Play,
   RefreshCw,
   Shield,
   ShieldAlert,
+  Sun,
   Terminal,
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useSoc } from '../context/SocContext';
+import { useTheme } from '../context/ThemeContext';
 import type { StreamStatus } from '../context/SocContext';
 import { useBackendHealth } from '../hooks/useBackendHealth';
 import type { HealthStatus } from '../hooks/useBackendHealth';
@@ -58,7 +61,7 @@ const STREAM_LABEL: Record<StreamStatus, string> = {
 function BrandMark() {
   return (
     <span
-      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-line-strong/80 bg-surface text-ink-muted"
+      className="brand-mark flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-line-strong/80 bg-surface text-ink-muted"
       aria-hidden="true"
     >
       <Shield className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -69,6 +72,7 @@ function BrandMark() {
 export function Layout() {
   const { pathname } = useLocation();
   const { streamStatus } = useSoc();
+  const { theme, toggleTheme } = useTheme();
   const health = useBackendHealth();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -158,12 +162,12 @@ export function Layout() {
       <aside
         ref={mobileAsideRef}
         className={cx(
-          'fixed inset-y-0 left-0 z-50 flex w-56 flex-col border-r border-line bg-surface-sunken transition-transform duration-150 lg:z-20 lg:translate-x-0',
+          'sidebar fixed inset-y-0 left-0 z-50 flex w-56 flex-col border-r border-line bg-surface-sunken transition-transform duration-150 lg:z-20 lg:translate-x-0',
           mobileNavOpen ? 'translate-x-0' : '-translate-x-full',
         )}
         aria-label="主导航"
       >
-        <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line px-4">
+        <div className="sidebar-brand flex h-14 shrink-0 items-center gap-2.5 border-b border-line px-4">
           <BrandMark />
           <p className="truncate text-[15px] font-semibold tracking-tight text-ink">LogSentinel</p>
           <button
@@ -186,7 +190,7 @@ export function Layout() {
                   end={item.end}
                   className={({ isActive }) =>
                     cx(
-                      'group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] transition-colors',
+                      'nav-link group relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] transition-colors',
                       isActive
                         ? 'bg-surface font-medium text-ink'
                         : 'text-ink-muted hover:bg-surface/60 hover:text-ink',
@@ -198,13 +202,13 @@ export function Layout() {
                       <span
                         aria-hidden="true"
                         className={cx(
-                          'absolute inset-y-2 left-0 w-0.5 rounded-full',
+                          'nav-rail absolute inset-y-2 left-0 w-0.5 rounded-full',
                           isActive ? 'bg-ink-muted/80' : 'bg-transparent',
                         )}
                       />
                       <item.icon
                         className={cx(
-                          'h-4 w-4 shrink-0 transition-colors',
+                          'nav-icon h-4 w-4 shrink-0 transition-colors',
                           isActive
                             ? 'text-ink-muted'
                             : 'text-ink-faint/75 group-hover:text-ink-muted',
@@ -226,7 +230,7 @@ export function Layout() {
 
       <div className="flex min-h-screen flex-col lg:pl-56">
         <div ref={headerStackRef} className="sticky top-0 z-10">
-          <header className="flex h-14 items-center justify-between gap-3 border-b border-line bg-canvas px-4 lg:px-8">
+          <header className="app-header flex h-14 items-center justify-between gap-3 border-b border-line bg-canvas px-4 lg:px-8">
             <div className="flex min-w-0 items-center gap-2.5">
               <button
                 ref={mobileMenuBtnRef}
@@ -244,6 +248,22 @@ export function Layout() {
 
             <div className="flex shrink-0 items-center gap-3">
               <BatchSelector />
+
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-pressed={theme === 'light'}
+                aria-label={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}
+                title={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}
+                className="theme-toggle inline-flex shrink-0 items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-1 text-[12px] text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Moon className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span className="hidden sm:inline">{theme === 'dark' ? '浅色' : '深色'}</span>
+              </button>
 
               <button
                 type="button"

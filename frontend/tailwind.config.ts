@@ -1,54 +1,54 @@
 import type { Config } from 'tailwindcss';
 
 /**
- * LogSentinel 深色 SOC 视觉令牌（Dark Mode Only）
+ * LogSentinel 双主题视觉令牌
  *
- * 取值严格对应 docs/architecture.md 9.1 节：
- * - 画布 / 卡片 / 边框 / 文字四级中性色；
- * - 风险域语义双色：security（红 / 橙）与 privacy（低饱和矿石青 / 柔和灰蓝，禁用紫色）互不混用；
- * - baseline（正常基线）与 info（信息级）只表达状态；
- * - fg.* 为深色表面上的高对比前景字色令牌（>= 9:1），避免各组件自行跨出令牌体系。
+ * 所有颜色通过 CSS 变量（RGB 三元组）注入，使 Tailwind 的透明度修饰符
+ * （如 `bg-surface/60`、`border-security-critical/40`）在深浅两套主题下都成立。
+ * 深色变量与原低对比 SOC 色板逐值一致；浅色变量为高对比瑞士印刷 / 墨水纸面风格。
  */
+const token = (name: string) => `rgb(var(--c-${name}) / <alpha-value>)`;
+
 const config: Config = {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   darkMode: 'class',
   theme: {
     extend: {
       colors: {
-        canvas: '#090D16',
+        canvas: token('canvas'),
         surface: {
-          DEFAULT: '#111827',
-          sunken: '#0C121F',
-          raised: '#161F31',
+          DEFAULT: token('surface'),
+          sunken: token('surface-sunken'),
+          raised: token('surface-raised'),
         },
         line: {
-          DEFAULT: '#1F2937',
-          strong: '#2C384B',
+          DEFAULT: token('line'),
+          strong: token('line-strong'),
         },
         ink: {
-          DEFAULT: '#F3F4F6',
-          muted: '#9CA3AF',
-          faint: '#7C8799',
+          DEFAULT: token('ink'),
+          muted: token('ink-muted'),
+          faint: token('ink-faint'),
         },
         security: {
-          critical: '#F43F5E',
-          high: '#F97316',
+          critical: token('security-critical'),
+          high: token('security-high'),
         },
         privacy: {
-          sensitive: '#479A9E',
-          magenta: '#6A8CAF',
+          sensitive: token('privacy-sensitive'),
+          magenta: token('privacy-magenta'),
         },
-        baseline: '#10B981',
-        info: '#38BDF8',
-        caution: '#F59E0B',
+        baseline: token('baseline'),
+        info: token('info'),
+        caution: token('caution'),
         fg: {
-          critical: '#FDA4B5',
-          high: '#FDBA74',
-          caution: '#FCD34D',
-          info: '#7DD3FC',
-          sensitive: '#8EC6C9',
-          magenta: '#A3BDD4',
-          baseline: '#6EE7B7',
+          critical: token('fg-critical'),
+          high: token('fg-high'),
+          caution: token('fg-caution'),
+          info: token('fg-info'),
+          sensitive: token('fg-sensitive'),
+          magenta: token('fg-magenta'),
+          baseline: token('fg-baseline'),
         },
       },
       fontFamily: {

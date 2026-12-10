@@ -5,6 +5,7 @@ import { getDashboardOverview, listAlerts } from '../api/client';
 import { SeverityBadge } from '../components/soc/Badges';
 import { EChartBox } from '../components/soc/EChartBox';
 import { useSoc } from '../context/SocContext';
+import { useTheme } from '../context/ThemeContext';
 import { downloadReport } from '../lib/export';
 import { cx, describeError, formatCount, parseUtc } from '../lib/format';
 import type { Alert, DashboardOverview, ReplaySpeed, ReportFormat, RiskDomain } from '../types/api';
@@ -54,6 +55,7 @@ function scoreRating(score: number): { label: string; value: string; chip: strin
 }
 
 export function DashboardPage() {
+  const { theme } = useTheme();
   const {
     selectedBatchId,
     setSelectedBatchId,
@@ -206,7 +208,10 @@ export function DashboardPage() {
   }, [alerts, scopedLiveAlerts, scopedLiveIds]);
 
   const timelineRows = useMemo(() => toTimelineRows(overview?.timeline ?? []), [overview]);
-  const timelineOption = useMemo(() => buildTimelineOption(timelineRows), [timelineRows]);
+  const timelineOption = useMemo(
+    () => buildTimelineOption(timelineRows, theme),
+    [timelineRows, theme],
+  );
 
   const score = overview?.security_score ?? 100;
   const scoreMeta = scoreRating(score);

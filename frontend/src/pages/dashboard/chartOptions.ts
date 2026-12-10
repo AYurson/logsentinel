@@ -7,14 +7,14 @@ import {
   truncateMiddle,
 } from '../../lib/format';
 import {
-  CHART_COLORS,
   CHART_MONO,
-  RISK_DOMAIN_CHART_COLORS,
-  SOURCE_FALLBACK_COLOR,
   chartTooltipRow,
+  getChartColors,
+  getRiskDomainChartColors,
   sourceColorOf,
   withAlpha,
 } from '../../theme/chart';
+import type { ThemeMode } from '../../context/ThemeContext';
 import type {
   RiskDomain,
   SourceShare,
@@ -35,6 +35,13 @@ export interface TimelineRow {
 
 interface TooltipParam {
   dataIndex?: number;
+}
+
+/** 浅色 Tooltip 使用纯白纸面 + 墨黑细边，不叠加深色阴影；深色保持 ECharts 默认浮层观感。 */
+function tooltipThemeExtras(theme: ThemeMode): { extraCssText?: string } {
+  return theme === 'light'
+    ? { extraCssText: 'border-radius:4px;box-shadow:none;' }
+    : {};
 }
 
 function pad2(value: number): string {
@@ -150,23 +157,32 @@ export function toTimelineRows(points: TimelinePoint[]): TimelineRow[] {
   return anchored;
 }
 
-export function buildTimelineOption(rows: TimelineRow[]): EChartsOption | null {
+export function buildTimelineOption(
+  rows: TimelineRow[],
+  theme: ThemeMode = 'dark',
+): EChartsOption | null {
   if (rows.length === 0) return null;
+  const colors = getChartColors(theme);
+  const axisLineColor = theme === 'light' ? colors.lineStrong : colors.line;
   const span = rows[rows.length - 1].epoch - rows[0].epoch;
   const showSymbol = rows.length <= 24;
-  const area = (color: string) => ({
-    color: {
-      type: 'linear' as const,
-      x: 0,
-      y: 0,
-      x2: 0,
-      y2: 1,
-      colorStops: [
-        { offset: 0, color: withAlpha(color, 0.22) },
-        { offset: 1, color: withAlpha(color, 0) },
-      ],
-    },
-  });
+  // 深色保留原有纵向渐变面积；浅色遵循「无渐变装饰」红线，使用纯色低透明度墨洗填充。
+  const area = (color: string) =>
+    theme === 'light'
+      ? { color: withAlpha(color, 0.1) }
+      : {
+          color: {
+            type: 'linear' as const,
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: withAlpha(color, 0.22) },
+              { offset: 1, color: withAlpha(color, 0) },
+            ],
+          },
+        };
 
   return {
     animationDuration: 250,
@@ -175,32 +191,33 @@ export function buildTimelineOption(rows: TimelineRow[]): EChartsOption | null {
     tooltip: {
       trigger: 'axis',
       confine: true,
-      backgroundColor: CHART_COLORS.surface,
-      borderColor: CHART_COLORS.lineStrong,
+      backgroundColor: colors.surface,
+      borderColor: colors.lineStrong,
       borderWidth: 1,
       padding: [8, 10],
-      textStyle: { color: CHART_COLORS.ink, fontSize: 12, fontFamily: CHART_MONO },
-      axisPointer: { type: 'line', lineStyle: { color: CHART_COLORS.lineStrong, width: 1 } },
+      textStyle: { color: colors.ink, fontSize: 12, fontFamily: CHART_MONO },
+      ...tooltipThemeExtras(theme),
+      axisPointer: { type: 'line', lineStyle: { color: colors.lineStrong, width: 1 } },
       formatter: (params: unknown) => {
         const list = (Array.isArray(params) ? params : [params]) as TooltipParam[];
         const row = rows[list[0]?.dataIndex ?? -1];
         if (!row) return '';
         return (
           `<div style="min-width:168px">` +
-          `<div style="font-size:11px;color:${CHART_COLORS.inkMuted}">${formatUtcCompact(row.timestamp)} UTC</div>` +
-          chartTooltipRow('安全威胁', formatCount(row.security), CHART_COLORS.security) +
-          chartTooltipRow('隐私侵犯', formatCount(row.privacy), CHART_COLORS.privacy) +
+          `<div style="font-size:11px;color:${colors.inkMuted}">${formatUtcCompact(row.timestamp)} UTC</div>` +
+          chartTooltipRow('安全威胁', formatCount(row.security), colors.security, theme) +
+          chartTooltipRow('隐私侵犯', formatCount(row.privacy), colors.privacy, theme) +
           `</div>`
         );
       },
     },
     xAxis: {
       type: 'time',
-      axisLine: { lineStyle: { color: CHART_COLORS.line } },
+      axisLine: { lineStyle: { color: axisLineColor } },
       axisTick: { show: false },
       splitLine: { show: false },
       axisLabel: {
-        color: CHART_COLORS.inkFaint,
+        color: colors.inkFaint,
         fontFamily: CHART_MONO,
         fontSize: 11,
         hideOverlap: true,
@@ -213,8 +230,8 @@ export function buildTimelineOption(rows: TimelineRow[]): EChartsOption | null {
       minInterval: 1,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: CHART_COLORS.inkFaint, fontFamily: CHART_MONO, fontSize: 11 },
-      splitLine: { lineStyle: { color: CHART_COLORS.line, type: 'dashed' } },
+      axisLabel: { color: colors.inkFaint, fontFamily: CHART_MONO, fontSize: 11 },
+      splitLine: { lineStyle: { color: colors.line, type: 'dashed' } },
     },
     series: [
       {
@@ -224,9 +241,9 @@ export function buildTimelineOption(rows: TimelineRow[]): EChartsOption | null {
         showSymbol,
         symbol: 'circle',
         symbolSize: 5,
-        lineStyle: { color: CHART_COLORS.security, width: 1.75 },
-        itemStyle: { color: CHART_COLORS.security, borderColor: CHART_COLORS.surface, borderWidth: 1 },
-        areaStyle: area(CHART_COLORS.security),
+        lineStyle: { color: colors.security, width: 1.75 },
+        itemStyle: { color: colors.security, borderColor: colors.surface, borderWidth: 1 },
+        areaStyle: area(colors.security),
         data: rows.map((row) => [row.epoch, row.security]),
       },
       {
@@ -236,17 +253,23 @@ export function buildTimelineOption(rows: TimelineRow[]): EChartsOption | null {
         showSymbol,
         symbol: 'circle',
         symbolSize: 5,
-        lineStyle: { color: CHART_COLORS.privacy, width: 1.75 },
-        itemStyle: { color: CHART_COLORS.privacy, borderColor: CHART_COLORS.surface, borderWidth: 1 },
-        areaStyle: area(CHART_COLORS.privacy),
+        lineStyle: { color: colors.privacy, width: 1.75 },
+        itemStyle: { color: colors.privacy, borderColor: colors.surface, borderWidth: 1 },
+        areaStyle: area(colors.privacy),
         data: rows.map((row) => [row.epoch, row.privacy]),
       },
     ],
   };
 }
 
-export function buildResourceOption(items: TopSensitiveResource[]): EChartsOption | null {
+export function buildResourceOption(
+  items: TopSensitiveResource[],
+  theme: ThemeMode = 'dark',
+): EChartsOption | null {
   if (items.length === 0) return null;
+  const colors = getChartColors(theme);
+  const domainColors = getRiskDomainChartColors(theme);
+  const axisLineColor = theme === 'light' ? colors.lineStrong : colors.line;
 
   return {
     animationDuration: 250,
@@ -255,12 +278,13 @@ export function buildResourceOption(items: TopSensitiveResource[]): EChartsOptio
     tooltip: {
       trigger: 'axis',
       confine: true,
-      backgroundColor: CHART_COLORS.surface,
-      borderColor: CHART_COLORS.lineStrong,
+      backgroundColor: colors.surface,
+      borderColor: colors.lineStrong,
       borderWidth: 1,
       padding: [8, 10],
-      textStyle: { color: CHART_COLORS.ink, fontSize: 12, fontFamily: CHART_MONO },
-      axisPointer: { type: 'shadow', shadowStyle: { color: withAlpha(CHART_COLORS.inkMuted, 0.08) } },
+      textStyle: { color: colors.ink, fontSize: 12, fontFamily: CHART_MONO },
+      ...tooltipThemeExtras(theme),
+      axisPointer: { type: 'shadow', shadowStyle: { color: withAlpha(colors.inkMuted, 0.08) } },
       formatter: (params: unknown) => {
         const list = (Array.isArray(params) ? params : [params]) as TooltipParam[];
         const item = items[list[0]?.dataIndex ?? -1];
@@ -268,16 +292,17 @@ export function buildResourceOption(items: TopSensitiveResource[]): EChartsOptio
         const domain = item.risk_domain as RiskDomain;
         return (
           `<div style="max-width:320px">` +
-          `<div style="font-size:12px;color:${CHART_COLORS.ink};overflow-wrap:anywhere;word-break:normal">${escapeHtml(
+          `<div style="font-size:12px;color:${colors.ink};overflow-wrap:anywhere;word-break:normal">${escapeHtml(
             item.resource_target,
           )}</div>` +
-          `<div style="margin-top:4px;font-size:11px;color:${CHART_COLORS.inkMuted}">资源类型 ${escapeHtml(
+          `<div style="margin-top:4px;font-size:11px;color:${colors.inkMuted}">资源类型 ${escapeHtml(
             item.resource_type,
           )}</div>` +
           chartTooltipRow(
             escapeHtml(RISK_DOMAIN_LABELS[domain] ?? domain),
             escapeHtml(`${formatCount(item.count)} 次`),
-            RISK_DOMAIN_CHART_COLORS[domain] ?? CHART_COLORS.inkFaint,
+            domainColors[domain] ?? colors.inkFaint,
+            theme,
           ) +
           `</div>`
         );
@@ -288,18 +313,18 @@ export function buildResourceOption(items: TopSensitiveResource[]): EChartsOptio
       minInterval: 1,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: CHART_COLORS.inkFaint, fontFamily: CHART_MONO, fontSize: 11 },
-      splitLine: { lineStyle: { color: CHART_COLORS.line, type: 'dashed' } },
+      axisLabel: { color: colors.inkFaint, fontFamily: CHART_MONO, fontSize: 11 },
+      splitLine: { lineStyle: { color: colors.line, type: 'dashed' } },
     },
     yAxis: {
       type: 'category',
       inverse: true,
       // 仅在数据侧做单次中间截断（保头尾文件名），不再叠加 ECharts 尾部截断以免文件名被破坏
       data: items.map((item) => truncateMiddle(item.resource_target, RESOURCE_LABEL_CHARS)),
-      axisLine: { lineStyle: { color: CHART_COLORS.line } },
+      axisLine: { lineStyle: { color: axisLineColor } },
       axisTick: { show: false },
       axisLabel: {
-        color: CHART_COLORS.inkMuted,
+        color: colors.inkMuted,
         fontFamily: CHART_MONO,
         fontSize: 11,
       },
@@ -312,7 +337,7 @@ export function buildResourceOption(items: TopSensitiveResource[]): EChartsOptio
         data: items.map((item) => ({
           value: item.count,
           itemStyle: {
-            color: RISK_DOMAIN_CHART_COLORS[item.risk_domain] ?? SOURCE_FALLBACK_COLOR,
+            color: domainColors[item.risk_domain] ?? colors.inkFaint,
             borderRadius: [0, 2, 2, 0],
           },
         })),
@@ -320,7 +345,7 @@ export function buildResourceOption(items: TopSensitiveResource[]): EChartsOptio
           show: true,
           position: 'right',
           distance: 6,
-          color: CHART_COLORS.inkMuted,
+          color: colors.inkMuted,
           fontFamily: CHART_MONO,
           fontSize: 11,
           formatter: '{c}',
@@ -330,28 +355,34 @@ export function buildResourceOption(items: TopSensitiveResource[]): EChartsOptio
   };
 }
 
-export function buildSourceOption(items: SourceShare[], total: number): EChartsOption | null {
+export function buildSourceOption(
+  items: SourceShare[],
+  total: number,
+  theme: ThemeMode = 'dark',
+): EChartsOption | null {
   if (items.length === 0) return null;
+  const colors = getChartColors(theme);
 
   return {
     animationDuration: 250,
     tooltip: {
       trigger: 'item',
       confine: true,
-      backgroundColor: CHART_COLORS.surface,
-      borderColor: CHART_COLORS.lineStrong,
+      backgroundColor: colors.surface,
+      borderColor: colors.lineStrong,
       borderWidth: 1,
       padding: [8, 10],
-      textStyle: { color: CHART_COLORS.ink, fontSize: 12, fontFamily: CHART_MONO },
+      textStyle: { color: colors.ink, fontSize: 12, fontFamily: CHART_MONO },
+      ...tooltipThemeExtras(theme),
       formatter: (params: unknown) => {
         const param = params as TooltipParam;
         const item = items[param.dataIndex ?? -1];
         if (!item) return '';
         return (
           `<div style="min-width:140px">` +
-          `<div style="font-size:11px;color:${CHART_COLORS.inkMuted}">${escapeHtml(item.source_type)}</div>` +
-          chartTooltipRow('事件数', formatCount(item.count), sourceColorOf(item.source_type)) +
-          chartTooltipRow('占比', `${(item.ratio * 100).toFixed(1)}%`, 'transparent') +
+          `<div style="font-size:11px;color:${colors.inkMuted}">${escapeHtml(item.source_type)}</div>` +
+          chartTooltipRow('事件数', formatCount(item.count), sourceColorOf(item.source_type, theme), theme) +
+          chartTooltipRow('占比', `${(item.ratio * 100).toFixed(1)}%`, 'transparent', theme) +
           `</div>`
         );
       },
@@ -362,8 +393,8 @@ export function buildSourceOption(items: SourceShare[], total: number): EChartsO
       left: 'center',
       top: 'center',
       itemGap: 2,
-      textStyle: { color: CHART_COLORS.ink, fontFamily: CHART_MONO, fontSize: 20, fontWeight: 600 },
-      subtextStyle: { color: CHART_COLORS.inkFaint, fontSize: 11 },
+      textStyle: { color: colors.ink, fontFamily: CHART_MONO, fontSize: 20, fontWeight: 600 },
+      subtextStyle: { color: colors.inkFaint, fontSize: 11 },
     },
     series: [
       {
@@ -373,12 +404,12 @@ export function buildSourceOption(items: SourceShare[], total: number): EChartsO
         center: ['50%', '50%'],
         label: { show: false },
         labelLine: { show: false },
-        itemStyle: { borderColor: CHART_COLORS.surface, borderWidth: 2 },
+        itemStyle: { borderColor: colors.surface, borderWidth: 2 },
         emphasis: { scaleSize: 4 },
         data: items.map((item) => ({
           name: item.source_type,
           value: item.count,
-          itemStyle: { color: sourceColorOf(item.source_type) },
+          itemStyle: { color: sourceColorOf(item.source_type, theme) },
         })),
       },
     ],
