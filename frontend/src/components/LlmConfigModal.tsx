@@ -16,6 +16,19 @@ import { cx } from '../lib/format';
 import type { LlmConfigTestResult, LlmConfigView } from '../types/api';
 import { LlmConfigSourceBadge } from './soc/Badges';
 
+const DEFAULT_TIMEOUT_SECONDS = 90;
+const MIN_TIMEOUT_SECONDS = 3;
+const MAX_TIMEOUT_SECONDS = 300;
+
+/** 把表单超时文本解析为合法整数秒；空值或非数字回退默认 90s（避免 Number("")===0 误钳到 3s）。 */
+export function parseLlmTimeoutInput(raw: string): number {
+  const trimmed = raw.trim();
+  if (!trimmed) return DEFAULT_TIMEOUT_SECONDS;
+  const num = Number(trimmed);
+  if (!Number.isFinite(num)) return DEFAULT_TIMEOUT_SECONDS;
+  return Math.min(MAX_TIMEOUT_SECONDS, Math.max(MIN_TIMEOUT_SECONDS, Math.round(num)));
+}
+
 interface LlmPreset {
   id: string;
   label: string;
@@ -67,7 +80,7 @@ export function LlmConfigModal() {
   const [baseUrl, setBaseUrl] = useState('');
   const [model, setModel] = useState('');
   const [apiKey, setApiKey] = useState('');
-  const [timeout, setTimeoutValue] = useState('20');
+  const [timeout, setTimeoutValue] = useState(String(DEFAULT_TIMEOUT_SECONDS));
   const [showKey, setShowKey] = useState(false);
   const [clearSavedKey, setClearSavedKey] = useState(false);
   const [presetHint, setPresetHint] = useState<string | null>(null);
@@ -80,12 +93,13 @@ export function LlmConfigModal() {
   const dialogRef = useRef<HTMLDivElement>(null);
   const firstInputRef = useRef<HTMLInputElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const testAbortRef = useRef<AbortController | null>(null);
 
   const applyView = useCallback((view: LlmConfigView) => {
     setConfig(view);
     setBaseUrl(view.base_url);
     setModel(view.model);
-    setTimeoutValue(String(view.timeout || 20));
+    setTimeoutValue(String(view.timeout || DEFAULT_TIMEOUT_SECONDS));
     setApiKey('');
     setShowKey(false);
     setClearSavedKey(false);
@@ -96,6 +110,9 @@ export function LlmConfigModal() {
     let cancelled = false;
 
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    testAbortRef.current?.abort();
+    testAbortRef.current = null;
+    setTesting(false);
     setLoading(true);
     setLoadError(null);
     setTestResult(null);
@@ -120,6 +137,9 @@ export function LlmConfigModal() {
 
     return () => {
       cancelled = true;
+      testAbortRef.current?.abort();
+      testAbortRef.current = null;
+      setTesting(false);
     };
   }, [llmConfigModalOpen, applyView]);
 
@@ -163,33 +183,52 @@ export function LlmConfigModal() {
 
   if (!llmConfigModalOpen) return null;
 
-  const parsedTimeout = (): number => {
-    const num = Number(timeout);
-    if (!Number.isFinite(num)) return 20;
-    return Math.min(120, Math.max(3, Math.round(num)));
-  };
+  const parsedTimeout = (): number => parseLlmTimeoutInput(timeout);
+
+  const hasUnsavedChanges =
+    config !== null &&
+    (baseUrl.trim() !== config.base_url ||
+      model.trim() !== config.model ||
+      parsedTimeout() !== Math.round(config.timeout) ||
+      Boolean(apiKey.trim()) ||
+      clearSavedKey);
 
   const handleApplyPreset = (preset: LlmPreset) => {
     setBaseUrl(preset.baseUrl);
     setModel(preset.model);
+    const trimmedTimeout = timeout.trim();
+    const currentTimeout = trimmedTimeout ? Number(trimmedTimeout) : Number.NaN;
+    if (!Number.isFinite(currentTimeout) || currentTimeout < 60) {
+      setTimeoutValue(String(DEFAULT_TIMEOUT_SECONDS));
+    }
     setPresetHint(preset.hint ?? null);
     setTestResult(null);
     setSaveNotice(null);
   };
 
   const handleTest = async () => {
+    testAbortRef.current?.abort();
+    const controller = new AbortController();
+    testAbortRef.current = controller;
     setTesting(true);
     setTestResult(null);
     setSaveNotice(null);
     try {
-      const result = await testLlmConfig({
-        base_url: baseUrl.trim() || undefined,
-        model: model.trim() || undefined,
-        api_key: clearSavedKey ? '' : apiKey.trim() || undefined,
-        timeout: parsedTimeout(),
-      });
+      const result = await testLlmConfig(
+        {
+          base_url: baseUrl.trim() || undefined,
+          model: model.trim() || undefined,
+          api_key: clearSavedKey ? '' : apiKey.trim() || undefined,
+          timeout: parsedTimeout(),
+        },
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
       setTestResult(result);
     } catch (error) {
+      if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+        return;
+      }
       const message =
         error instanceof ApiRequestError
           ? error.detail
@@ -204,7 +243,10 @@ export function LlmConfigModal() {
         message,
       });
     } finally {
-      setTesting(false);
+      if (testAbortRef.current === controller) {
+        testAbortRef.current = null;
+        setTesting(false);
+      }
     }
   };
 
@@ -384,8 +426,8 @@ export function LlmConfigModal() {
                   <input
                     id="llm-timeout"
                     type="number"
-                    min={3}
-                    max={120}
+                    min={MIN_TIMEOUT_SECONDS}
+                    max={MAX_TIMEOUT_SECONDS}
                     step={1}
                     value={timeout}
                     onChange={(event) => setTimeoutValue(event.target.value)}
@@ -393,6 +435,9 @@ export function LlmConfigModal() {
                   />
                 </div>
               </div>
+              <p className="-mt-2 text-[11px] text-ink-faint">
+                流式读取单次分片超时上限（{MIN_TIMEOUT_SECONDS}–{MAX_TIMEOUT_SECONDS} 秒），完整研判或推理模型建议 60–120 秒
+              </p>
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
@@ -487,6 +532,11 @@ export function LlmConfigModal() {
                         : `连通失败${testResult.latency_ms > 0 ? ` · ${testResult.latency_ms} ms` : ''}`}
                     </p>
                     <p className="mt-0.5 break-words text-[11px] opacity-90">{testResult.message}</p>
+                    {testResult.ok && hasUnsavedChanges ? (
+                      <p className="mt-1 text-[11px] text-fg-caution">
+                        当前表单改动尚未保存，点击「保存配置」后研判生效。
+                      </p>
+                    ) : null}
                   </div>
                 </div>
               ) : null}

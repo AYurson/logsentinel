@@ -20,6 +20,8 @@ export default defineConfig({
       '/api': {
         target: API_TARGET,
         changeOrigin: true,
+        timeout: 930_000,
+        proxyTimeout: 930_000,
       },
     },
   },
@@ -30,6 +32,8 @@ export default defineConfig({
       '/api': {
         target: API_TARGET,
         changeOrigin: true,
+        timeout: 930_000,
+        proxyTimeout: 930_000,
       },
     },
   },

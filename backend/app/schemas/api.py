@@ -500,7 +500,7 @@ class LlmConfigUpdateRequest(ApiModel):
 
     base_url: str = ""
     model: str = ""
-    timeout: float = 20.0
+    timeout: float | None = None
     api_key: str | None = None
     clear_api_key: bool = False
 

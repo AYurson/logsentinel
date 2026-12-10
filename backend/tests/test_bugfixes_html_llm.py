@@ -102,15 +102,17 @@ class _FakeResponse:
 
 
 class _FakeClient:
-    """``httpx.Client`` 替身：记录调用参数，按预设返回响应或抛异常。"""
+    """``httpx.Client`` 替身：记录调用参数与初始化参数，按预设返回响应或抛异常。"""
 
     #: 最近一次 post 的 (url, json payload, headers)，供断言鉴权头与请求体。
     last_call: tuple[str, dict, dict] | None = None
+    last_init_kwargs: dict | None = None
     response: _FakeResponse = _FakeResponse()
     error: Exception | None = None
 
     def __init__(self, *args, **kwargs) -> None:
         self.init_kwargs = kwargs
+        _FakeClient.last_init_kwargs = kwargs
 
     def __enter__(self) -> "_FakeClient":
         return self
@@ -129,6 +131,7 @@ class _FakeClient:
 def fake_http(monkeypatch: pytest.MonkeyPatch):
     """把两个模块的 ``httpx.Client`` 换成替身，杜绝真实出网。"""
     _FakeClient.last_call = None
+    _FakeClient.last_init_kwargs = None
     _FakeClient.response = _FakeResponse()
     _FakeClient.error = None
     monkeypatch.setattr(llm_config_module.httpx, "Client", _FakeClient)
@@ -476,8 +479,8 @@ class TestLlmConfigApi:
         assert payload["has_api_key"] is True
         assert payload["api_key_masked"] == original["api_key_masked"] == "sk-s...abcd"
         assert payload["model"] == "deepseek-reasoner"
-        # 请求体缺省 timeout 时回落 schema 默认值（20s），但凭据必须原样保留。
-        assert payload["timeout"] == 20.0
+        # 请求体缺省 timeout 时保留已保存的自定义超时（25s），凭据同样原样保留。
+        assert payload["timeout"] == 25.0
         assert SENTINEL_KEY not in response.text
 
     def test_put_invalid_base_url_is_422(self, client: TestClient) -> None:
@@ -517,14 +520,32 @@ class TestLlmConfigApi:
         assert client.get("/api/v1/system/capabilities").json()["llm"]["status"] == "unconfigured"
 
     def test_env_key_still_readable_as_masked_runtime_default(self, client: TestClient) -> None:
-        """未落库但环境变量有 Key 时，视图应报 source=env 且依旧只出掩码。"""
+        """首次保存未显式传 timeout 时应采用服务端默认值（90s）且只出掩码。"""
         response = client.put(
             "/api/v1/system/llm-config",
             json={"base_url": CUSTOM_BASE_URL, "model": CUSTOM_MODEL, "api_key": SENTINEL_KEY},
         )
         assert response.status_code == 200
         assert response.json()["api_key_masked"] == "sk-s...abcd"
-        assert response.json()["timeout"] == 20.0  # 未显式传 timeout 时用服务端默认值
+        assert response.json()["timeout"] == 90.0  # 未显式传 timeout 时用服务端默认值
+
+    def test_env_only_config_reports_source_env_and_masks_key(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """未落库但环境变量配置了 API Key 时，视图应报 source=env 且不泄露原文。"""
+        monkeypatch.setenv("LOGSENTINEL_LLM_API_KEY", SENTINEL_KEY)
+        monkeypatch.setenv("LOGSENTINEL_LLM_BASE_URL", CUSTOM_BASE_URL)
+        monkeypatch.setenv("LOGSENTINEL_LLM_MODEL", CUSTOM_MODEL)
+        monkeypatch.setenv("LOGSENTINEL_LLM_TIMEOUT", "110")
+
+        response = client.get("/api/v1/system/llm-config")
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["source"] == "env"
+        assert payload["status"] == "connected"
+        assert payload["timeout"] == 110.0
+        assert payload["api_key_masked"] == "sk-s...abcd"
+        assert SENTINEL_KEY not in response.text
 
     @pytest.mark.parametrize(
         "masked,expected",
@@ -628,6 +649,64 @@ class TestLlmConnectionProbe:
             "/api/v1/system/llm-config/test", json={"base_url": "ftp://bad.host"}
         )
         assert response.status_code == 422
+
+    def test_probe_read_and_connect_timeout_messages_and_redaction(
+        self, client: TestClient, fake_http
+    ) -> None:
+        import httpx
+
+        _save_custom_llm(client)
+
+        fake_http.error = httpx.ReadTimeout(f"The read operation timed out ({SENTINEL_KEY})")
+        read_res = client.post("/api/v1/system/llm-config/test", json={"timeout": 45})
+        assert read_res.status_code == 200
+        read_payload = read_res.json()
+        assert read_payload["ok"] is False
+        assert "read timeout=45s" in read_payload["message"]
+        assert SENTINEL_KEY not in read_res.text
+
+        # 验证分离式 httpx.Timeout 与重定向/代理策略传递
+        timeout_arg = fake_http.last_init_kwargs["timeout"]
+        assert isinstance(timeout_arg, httpx.Timeout)
+        assert timeout_arg.connect == 15.0
+        assert timeout_arg.read == 45.0
+        assert fake_http.last_init_kwargs["follow_redirects"] is True
+        assert fake_http.last_init_kwargs["trust_env"] is True
+
+        fake_http.error = httpx.ConnectTimeout("connect timed out")
+        conn_res = client.post("/api/v1/system/llm-config/test", json={"timeout": 45})
+        assert conn_res.status_code == 200
+        conn_payload = conn_res.json()
+        assert conn_payload["ok"] is False
+        assert "连接超时" in conn_payload["message"]
+        assert "connect timeout=15s" in conn_payload["message"]
+
+    def test_probe_invalid_timeout_is_422(self, client: TestClient) -> None:
+        for bad_timeout in (0.5, 301):
+            response = client.post(
+                "/api/v1/system/llm-config/test",
+                json={"base_url": CUSTOM_BASE_URL, "model": CUSTOM_MODEL, "timeout": bad_timeout},
+            )
+            assert response.status_code == 422
+
+    def test_probe_surfaces_upstream_error_detail_and_normalizes_url(
+        self, client: TestClient, fake_http
+    ) -> None:
+        _save_custom_llm(client)
+        fake_http.response = _FakeResponse(
+            400, {"error": {"message": "Model deepseek-flash does not exist"}}
+        )
+        res = client.post(
+            "/api/v1/system/llm-config/test",
+            json={"base_url": "https://api.deepseek.com/v1/chat/completions"},
+        )
+        assert res.status_code == 200
+        payload = res.json()
+        assert payload["ok"] is False
+        assert "HTTP 400" in payload["message"]
+        assert "Model deepseek-flash does not exist" in payload["message"]
+        # 不得重复拼接 /chat/completions/chat/completions
+        assert fake_http.last_call[0] == "https://api.deepseek.com/v1/chat/completions"
 
 
 # --------------------------------------------------------------------------- Bug 2-C：自定义 LLM 打通研判链路
@@ -763,6 +842,379 @@ class TestCustomLlmDrivesAnalysis:
         assert payload["analysis_source"] == "openai_compatible"
         assert payload["model"] == "qwen2.5"
         assert fake_http.last_call[2].get("Authorization") == "Bearer ollama"
+        # 本地回环端点不走系统代理，避免被 HTTP_PROXY 拦截导致超时。
+        assert fake_http.last_init_kwargs["trust_env"] is False
+
+
+# --------------------------------------------------------------------------- Bug 3：流式研判、思考模型与超时策略
+
+
+class _FakeStreamResponse:
+    """支持 ``client.stream()`` 上下文协议的替身响应（覆盖 SSE 与非流式 JSON 回落）。"""
+
+    def __init__(
+        self,
+        *,
+        status_code: int = 200,
+        headers: dict[str, str] | None = None,
+        lines: list[str] | None = None,
+        json_payload: dict | None = None,
+        text: str = "",
+        iter_error: Exception | None = None,
+    ) -> None:
+        self.status_code = status_code
+        self.headers = headers or {}
+        self._lines = lines if lines is not None else []
+        self._json_payload = json_payload
+        self.text = text
+        self._iter_error = iter_error
+        self.read_called = False
+
+    def __enter__(self) -> "_FakeStreamResponse":
+        return self
+
+    def __exit__(self, *exc_info) -> bool:
+        return False
+
+    def read(self) -> bytes:
+        self.read_called = True
+        return self.text.encode("utf-8")
+
+    def json(self) -> dict:
+        if self._json_payload is None:
+            raise ValueError("not json")
+        return self._json_payload
+
+    def iter_lines(self):
+        for line in self._lines:
+            yield line
+        if self._iter_error is not None:
+            raise self._iter_error
+
+
+class _FakeStreamingClient:
+    """实现 ``.stream("POST", ...)`` 的 ``httpx.Client`` 替身，验证真实流式分支。"""
+
+    last_init_kwargs: dict | None = None
+    last_stream_call: tuple[str, str, dict, dict] | None = None
+    stream_response: _FakeStreamResponse = _FakeStreamResponse()
+    stream_error: Exception | None = None
+
+    def __init__(self, *args, **kwargs) -> None:
+        _FakeStreamingClient.last_init_kwargs = kwargs
+
+    def __enter__(self) -> "_FakeStreamingClient":
+        return self
+
+    def __exit__(self, *exc_info) -> bool:
+        return False
+
+    def stream(self, method: str, url: str, *, json=None, headers=None, **kwargs):  # noqa: A002
+        _FakeStreamingClient.last_stream_call = (method, url, json or {}, headers or {})
+        if _FakeStreamingClient.stream_error is not None:
+            raise _FakeStreamingClient.stream_error
+        return _FakeStreamingClient.stream_response
+
+
+@pytest.fixture
+def fake_stream_http(monkeypatch: pytest.MonkeyPatch):
+    _FakeStreamingClient.last_init_kwargs = None
+    _FakeStreamingClient.last_stream_call = None
+    _FakeStreamingClient.stream_response = _FakeStreamResponse()
+    _FakeStreamingClient.stream_error = None
+    monkeypatch.setattr(analyst_module.httpx, "Client", _FakeStreamingClient)
+    return _FakeStreamingClient
+
+
+class TestLlmStreamingAndTimeouts:
+    def test_sse_streaming_assembles_deltas_and_propagates_timeout(
+        self, client: TestClient, fake_stream_http
+    ) -> None:
+        import httpx
+
+        client.put(
+            "/api/v1/system/llm-config",
+            json={
+                "base_url": f"{CUSTOM_BASE_URL}/chat/completions",
+                "model": CUSTOM_MODEL,
+                "timeout": 180,
+                "api_key": SENTINEL_KEY,
+            },
+        )
+        fake_stream_http.stream_response = _FakeStreamResponse(
+            status_code=200,
+            headers={"content-type": "text/event-stream; charset=utf-8"},
+            lines=[
+                ": keep-alive",
+                "",
+                'data: {"id":"1","choices":[{"delta":{"role":"assistant","content":"## 1. 事件定性与威胁等级\\n\\n"}}]}',
+                "",
+                'data: {"id":"1","choices":[{"delta":{"content":"流式研判正文"}}]}',
+                "",
+                'data: {"id":"1","choices":[],"usage":{"total_tokens":42}}',
+                "",
+                "data: [DONE]",
+            ],
+        )
+
+        batch_id = _replay(client)["batch_id"]
+        incident_id = _critical_incident_id(client, batch_id)
+        res = client.post(f"/api/v1/incidents/{incident_id}/analyze")
+        assert res.status_code == 200, res.text
+        payload = res.json()
+        assert payload["analysis_source"] == "openai_compatible"
+        assert payload["model"] == CUSTOM_MODEL
+        assert payload["degraded_reason"] is None
+        assert payload["markdown"] == "## 1. 事件定性与威胁等级\n\n流式研判正文"
+
+        method, url, req_body, req_headers = fake_stream_http.last_stream_call
+        assert method == "POST"
+        assert url == f"{CUSTOM_BASE_URL}/chat/completions"
+        assert req_body["stream"] is True
+        assert req_headers["Authorization"] == f"Bearer {SENTINEL_KEY}"
+
+        timeout_arg = fake_stream_http.last_init_kwargs["timeout"]
+        assert isinstance(timeout_arg, httpx.Timeout)
+        assert timeout_arg.connect == 15.0
+        assert timeout_arg.read == 180.0
+        assert fake_stream_http.last_init_kwargs["follow_redirects"] is True
+        assert fake_stream_http.last_init_kwargs["trust_env"] is True
+
+    def test_sse_thinking_model_prefers_content_and_falls_back_to_reasoning(
+        self, client: TestClient, fake_stream_http
+    ) -> None:
+        _save_custom_llm(client)
+        batch_id = _replay(client)["batch_id"]
+        incident_id = _critical_incident_id(client, batch_id)
+
+        # 场景 A：先输出 reasoning_content，再输出正式 content —— 仅返回正式正文
+        fake_stream_http.stream_response = _FakeStreamResponse(
+            status_code=200,
+            headers={"content-type": "text/event-stream"},
+            lines=[
+                'data: {"choices":[{"delta":{"reasoning_content":"内部推理过程..."}}]}',
+                'data: {"choices":[{"delta":{"content":"## 1. 结论\\n正式输出"}}]}',
+                "data: [DONE]",
+            ],
+        )
+        res_a = client.post(f"/api/v1/incidents/{incident_id}/analyze").json()
+        assert res_a["analysis_source"] == "openai_compatible"
+        assert res_a["markdown"] == "## 1. 结论\n正式输出"
+        assert "内部推理过程" not in res_a["markdown"]
+
+        # 场景 B：仅输出 reasoning_content（content 为空）—— 不得误判空响应而失败
+        fake_stream_http.stream_response = _FakeStreamResponse(
+            status_code=200,
+            headers={"content-type": "text/event-stream"},
+            lines=[
+                'data: {"choices":[{"delta":{"reasoning_content":"思考模型兜底结论","content":""}}]}',
+                "data: [DONE]",
+            ],
+        )
+        res_b = client.post(f"/api/v1/incidents/{incident_id}/analyze").json()
+        assert res_b["analysis_source"] == "openai_compatible"
+        assert res_b["markdown"] == "思考模型兜底结论"
+
+    def test_stream_fallback_when_provider_returns_non_streaming_json(
+        self, client: TestClient, fake_stream_http
+    ) -> None:
+        """即便请求带 stream=True，服务端忽略并返回 application/json 时也应无缝解析。"""
+        _save_custom_llm(client)
+        fake_stream_http.stream_response = _FakeStreamResponse(
+            status_code=200,
+            headers={"content-type": "application/json"},
+            json_payload={
+                "id": "chatcmpl-nonstream",
+                "choices": [{"message": {"content": "## 1. 非流式兼容结论"}}],
+            },
+        )
+
+        batch_id = _replay(client)["batch_id"]
+        incident_id = _critical_incident_id(client, batch_id)
+        res = client.post(f"/api/v1/incidents/{incident_id}/analyze").json()
+        assert res["analysis_source"] == "openai_compatible"
+        assert res["markdown"] == "## 1. 非流式兼容结论"
+        assert fake_stream_http.stream_response.read_called is True
+
+    def test_stream_read_timeout_degrades_with_actionable_reason_and_redaction(
+        self, client: TestClient, fake_stream_http
+    ) -> None:
+        """读取超时（含流式读中途超时）应给出包含当前超时值的可读原因、脱敏且平滑降级。"""
+        import httpx
+
+        client.put(
+            "/api/v1/system/llm-config",
+            json={
+                "base_url": CUSTOM_BASE_URL,
+                "model": CUSTOM_MODEL,
+                "timeout": 90,
+                "api_key": SENTINEL_KEY,
+            },
+        )
+        fake_stream_http.stream_response = _FakeStreamResponse(
+            status_code=200,
+            headers={"content-type": "text/event-stream"},
+            lines=['data: {"choices":[{"delta":{"content":"部分输出"}}]}'],
+            iter_error=httpx.ReadTimeout(f"The read operation timed out for {SENTINEL_KEY}"),
+        )
+
+        batch_id = _replay(client)["batch_id"]
+        incident_id = _critical_incident_id(client, batch_id)
+        response = client.post(f"/api/v1/incidents/{incident_id}/analyze")
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["analysis_source"] == "template_fallback"
+        assert payload["model"] is None
+        reason = payload["degraded_reason"] or ""
+        assert "响应超时" in reason
+        assert "read timeout=90s" in reason
+        assert "调大超时时间" in reason
+        assert SENTINEL_KEY not in response.text
+
+        # 配置仍保持 connected，不被单次超时破坏
+        view = client.get("/api/v1/system/llm-config").json()
+        assert view["status"] == "connected"
+        assert view["timeout"] == 90.0
+
+    def test_stream_connect_timeout_and_non_200_error_detail(
+        self, client: TestClient, fake_stream_http
+    ) -> None:
+        import httpx
+
+        _save_custom_llm(client)
+        batch_id = _replay(client)["batch_id"]
+        incident_id = _critical_incident_id(client, batch_id)
+
+        fake_stream_http.stream_error = httpx.ConnectTimeout("timed out connecting")
+        conn_res = client.post(f"/api/v1/incidents/{incident_id}/analyze").json()
+        assert conn_res["analysis_source"] == "template_fallback"
+        assert "连接超时" in (conn_res["degraded_reason"] or "")
+        assert "connect timeout=15s" in (conn_res["degraded_reason"] or "")
+
+        fake_stream_http.stream_error = None
+        fake_stream_http.stream_response = _FakeStreamResponse(
+            status_code=400,
+            headers={"content-type": "application/json"},
+            json_payload={"error": {"message": "invalid model name"}},
+        )
+        err_res = client.post(f"/api/v1/incidents/{incident_id}/analyze").json()
+        assert err_res["analysis_source"] == "template_fallback"
+        assert "非 200" in (err_res["degraded_reason"] or "")
+        assert "400" in (err_res["degraded_reason"] or "")
+        assert "invalid model name" in (err_res["degraded_reason"] or "")
+        assert fake_stream_http.stream_response.read_called is True
+
+    def test_real_httpx_split_utf8_and_json_lines_with_bom_and_text_plain(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """真实 httpx.Client + MockTransport：跨分片拆分 UTF-8 字符/JSON 行、BOM、CRLF 与 text/plain 自动识别。"""
+        import httpx
+
+        class _ChunkedByteStream(httpx.SyncByteStream):
+            def __init__(self, chunks: list[bytes]) -> None:
+                self._chunks = chunks
+
+            def __iter__(self):
+                yield from self._chunks
+
+        real_client_cls = httpx.Client
+        responses_queue: list[httpx.Response] = []
+
+        def _handler(request: httpx.Request) -> httpx.Response:
+            return responses_queue.pop(0)
+
+        transport = httpx.MockTransport(_handler)
+
+        def _patched_client(*args, **kwargs):
+            kwargs["transport"] = transport
+            return real_client_cls(*args, **kwargs)
+
+        monkeypatch.setattr(analyst_module.httpx, "Client", _patched_client)
+        _save_custom_llm(client)
+        batch_id = _replay(client)["batch_id"]
+        incident_id = _critical_incident_id(client, batch_id)
+
+        # 1) UTF-8 BOM + CRLF + keep-alive + 跨分片拆分多字节汉字("研")与 JSON 行 + 无 charset + text/plain
+        sse_raw = (
+            "\ufeff: keep-alive\r\n"
+            "\r\n"
+            'data: {"choices":[{"delta":{"reasoning_content":"先思考一下"}}]}\r\n'
+            "\r\n"
+            'data: {"choices":[{"delta":{"content":"## 1. 研判结论"}}]}\r\n'
+            "\r\n"
+            'data: {"choices":[{"delta":{"content":"（跨分片UTF-8）"}}]}\r\n'
+            "\r\n"
+            "data: [DONE] \r\n"
+            "\r\n"
+        ).encode("utf-8")
+        split_at = sse_raw.index("研".encode("utf-8"))
+        # 故意把 3 字节 UTF-8 字符 "研" 切成 3 个独立网络分片，且把 JSON 行一分为二
+        sse_chunks = [
+            sse_raw[: split_at + 1],
+            sse_raw[split_at + 1 : split_at + 2],
+            sse_raw[split_at + 2 : split_at + 10],
+            sse_raw[split_at + 10 :],
+        ]
+        responses_queue.append(
+            httpx.Response(
+                200,
+                headers={"content-type": "text/plain"},
+                stream=_ChunkedByteStream(sse_chunks),
+            )
+        )
+        res_sse = client.post(f"/api/v1/incidents/{incident_id}/analyze").json()
+        assert res_sse["analysis_source"] == "openai_compatible"
+        assert res_sse["markdown"] == "## 1. 研判结论（跨分片UTF-8）"
+
+        # 2) Content-Type 为 text/plain 但响应体是带 BOM 的非流式 JSON
+        json_raw = (
+            '\ufeff{"id":"cmpl-1","choices":[{"message":{"content":"## 1. text/plain JSON 回落"}}]}'
+        ).encode("utf-8")
+        responses_queue.append(
+            httpx.Response(
+                200,
+                headers={"content-type": "text/plain"},
+                stream=_ChunkedByteStream([json_raw[:15], json_raw[15:]]),
+            )
+        )
+        res_json = client.post(f"/api/v1/incidents/{incident_id}/analyze").json()
+        assert res_json["analysis_source"] == "openai_compatible"
+        assert res_json["markdown"] == "## 1. text/plain JSON 回落"
+
+        # 3) 直接调用 OpenAICompatibleAnalyst.analyze 时，上游回显的密钥同样在抛出前被脱敏
+        responses_queue.append(
+            httpx.Response(
+                401,
+                headers={"content-type": "application/json"},
+                json={"error": {"message": f"invalid api key: {SENTINEL_KEY}"}},
+            )
+        )
+        from app.core.config import Settings
+        from app.repositories.orm_models import IncidentORM
+
+        analyst = analyst_module.OpenAICompatibleAnalyst(
+            Settings(
+                llm_base_url=CUSTOM_BASE_URL,
+                llm_api_key=SENTINEL_KEY,
+                llm_model=CUSTOM_MODEL,
+                llm_timeout=90,
+            )
+        )
+        dummy_incident = IncidentORM(
+            incident_id="inc_dummy",
+            batch_id="batch_dummy",
+            title="SSH 爆破",
+            risk_domain="security",
+            severity="high",
+            status="open",
+            host="srv-01",
+            summary="测试摘要",
+            stages_json=["initial_access"],
+        )
+        with pytest.raises(analyst_module.AnalystError) as exc_info:
+            analyst.analyze(dummy_incident, [], [])
+        assert SENTINEL_KEY not in str(exc_info.value)
+        assert "***" in str(exc_info.value)
 
 
 # --------------------------------------------------------------------------- 交叉守卫

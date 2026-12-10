@@ -116,6 +116,7 @@ export function IncidentsPage() {
 
   const listRequestRef = useRef(0);
   const detailRequestRef = useRef(0);
+  const analyzeAbortRef = useRef<AbortController | null>(null);
   const deepLinkRef = useRef<string | null>(selectedId);
   const validatedKeyRef = useRef<string | null>(null);
   const detailPaneRef = useRef<HTMLDivElement | null>(null);
@@ -225,12 +226,22 @@ export function IncidentsPage() {
   }, [list, listKey, selectedId, selectIncident]);
 
   useEffect(() => {
+    analyzeAbortRef.current?.abort();
+    analyzeAbortRef.current = null;
+    setAnalyzing(false);
     setFocus(null);
     setAnalysis(null);
     setAnalysisError(null);
     setStatusNote(null);
     setView('overview');
   }, [selectedId]);
+
+  useEffect(() => {
+    return () => {
+      analyzeAbortRef.current?.abort();
+      analyzeAbortRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (!selectedId) {
@@ -353,10 +364,14 @@ export function IncidentsPage() {
 
   const handleAnalyze = useCallback(async () => {
     if (!activeDetail || analyzing) return;
+    analyzeAbortRef.current?.abort();
+    const controller = new AbortController();
+    analyzeAbortRef.current = controller;
     setAnalyzing(true);
     setAnalysisError(null);
     try {
-      const result = await analyzeIncident(activeDetail.incident_id);
+      const result = await analyzeIncident(activeDetail.incident_id, controller.signal);
+      if (controller.signal.aborted) return;
       setAnalysis(result);
       setDetail((previous) =>
         previous && previous.incident_id === result.incident_id
@@ -369,9 +384,15 @@ export function IncidentsPage() {
       );
       bumpDataVersion();
     } catch (error) {
+      if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+        return;
+      }
       setAnalysisError(describeError(error));
     } finally {
-      setAnalyzing(false);
+      if (analyzeAbortRef.current === controller) {
+        analyzeAbortRef.current = null;
+        setAnalyzing(false);
+      }
     }
   }, [activeDetail, analyzing, bumpDataVersion]);
 

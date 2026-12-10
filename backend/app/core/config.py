@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     llm_base_url: str = "https://api.openai.com/v1"
     llm_api_key: str = ""
     llm_model: str = "gpt-4o-mini"
-    llm_timeout: int = 15
+    llm_timeout: int = 90
     llm_timeout_seconds: float | None = None
     """运行期覆盖的 LLM 超时（秒）；``None`` 表示沿用 ``llm_timeout``。"""
 

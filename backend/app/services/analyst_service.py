@@ -5,8 +5,8 @@
 其中 ``analysis_source`` 取值 ``openai_compatible`` / ``template_fallback``。
 
 * ``OpenAICompatibleAnalyst``：``httpx.Client`` 调用 ``{base_url}/chat/completions``，
-  Bearer 鉴权、``timeout=settings.llm_timeout``，解析 ``choices[0].message.content``；
-  超时 / 网络错误 / 非 200 / 空响应统一抛 ``AnalystError``，由服务降级。
+  Bearer 鉴权、连接/读取解耦超时并优先采用 SSE 流式读取（兼容非流式 JSON 回落与思考模型
+  ``reasoning_content``）；超时 / 网络错误 / 非 200 / 空响应统一抛 ``AnalystError``，由服务降级。
 * ``TemplateAnalyst``：离线确定性生成四段结构化中文 Markdown，融合 Incident 阶段、
   告警标题/时间/目标、至多 10 条证据 ``raw_log`` 与规则 ``remediation``。
 """
@@ -14,8 +14,12 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
+import itertools
+import json
+import time
 from typing import Any, Sequence
 
 import httpx
@@ -25,7 +29,14 @@ from app.domain.models import utcnow
 from app.repositories.alert_repo import AlertRepository
 from app.repositories.incident_repo import IncidentRepository
 from app.repositories.orm_models import AlertORM, IncidentORM, NormalizedEventORM
-from app.services.llm_config_service import get_effective_llm_settings
+from app.services.llm_config_service import (
+    build_chat_completions_url,
+    build_llm_httpx_timeout,
+    extract_error_detail,
+    get_effective_llm_settings,
+    is_local_llm_url,
+    redact_secret,
+)
 
 #: 攻击阶段中文名（未知阶段回退原值）。
 STAGE_LABELS: dict[str, str] = {
@@ -91,6 +102,232 @@ class BaseAnalyst(ABC):
         """生成研判结果（Markdown + 模型标识 + 降级原因）。"""
 
 
+def _extract_text_value(value: Any) -> str:
+    """提取 OpenAI 兼容文本字段（兼容字符串与多段 content 数组）。"""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        parts: list[str] = []
+        for item in value:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict):
+                text = item.get("text")
+                if isinstance(text, str):
+                    parts.append(text)
+        return "".join(parts)
+    return ""
+
+
+def _parse_json_completion(body: Any) -> str:
+    """解析标准非流式 ``/chat/completions`` JSON 响应（兼容思考模型 ``reasoning_content``）。"""
+    if not isinstance(body, dict):
+        raise AnalystError("响应结构不符合 chat/completions 契约")
+    if body.get("error") and "choices" not in body:
+        err = body["error"]
+        detail = err.get("message") if isinstance(err, dict) else str(err)
+        raise AnalystError(f"接口返回错误：{str(detail or err)[:200]}")
+    choices = body.get("choices")
+    if not isinstance(choices, list) or not choices:
+        raise AnalystError("响应结构不符合 chat/completions 契约")
+    first = choices[0]
+    if not isinstance(first, dict):
+        raise AnalystError("响应结构不符合 chat/completions 契约")
+    message = first.get("message")
+    if not isinstance(message, dict):
+        message = first.get("delta")
+    if not isinstance(message, dict):
+        raise AnalystError("响应结构不符合 chat/completions 契约")
+
+    content = _extract_text_value(message.get("content")).strip()
+    if content:
+        return content
+    reasoning = _extract_text_value(
+        message.get("reasoning_content") or message.get("reasoning")
+    ).strip()
+    if reasoning:
+        return reasoning
+    raise AnalystError("接口返回空内容")
+
+
+def _parse_sse_stream(
+    lines: Iterable[str],
+    *,
+    overall_deadline: float,
+    total_limit: float,
+) -> str:
+    """解析 OpenAI 兼容 SSE 流（``data: {...}`` + ``data: [DONE]``）。
+
+    * 优先拼接 ``choices[0].delta.content``；
+    * 思考模型先输出 ``reasoning_content`` 期间每个分片都会刷新读取超时，且最终优先返回正文
+      ``content``；仅当 ``content`` 为空时回落 ``reasoning_content``，避免误报空内容。
+    """
+    content_parts: list[str] = []
+    reasoning_parts: list[str] = []
+    data_buffer: list[str] = []
+    saw_valid_event = False
+    done = False
+
+    def _flush_event() -> bool:
+        nonlocal saw_valid_event
+        if not data_buffer:
+            return False
+        raw = "\n".join(data_buffer).strip()
+        data_buffer.clear()
+        if not raw:
+            return False
+        if raw == "[DONE]":
+            return True
+        try:
+            chunk = json.loads(raw)
+        except ValueError as exc:
+            raise AnalystError("流式响应包含非法 JSON 分片") from exc
+        if not isinstance(chunk, dict):
+            return False
+        if chunk.get("error"):
+            err = chunk["error"]
+            detail = err.get("message") or err.get("code") if isinstance(err, dict) else str(err)
+            raise AnalystError(f"流式接口返回错误：{str(detail or err)[:200]}")
+        choices = chunk.get("choices")
+        if choices is None:
+            return False
+        if not isinstance(choices, list):
+            raise AnalystError("响应结构不符合 chat/completions 契约")
+        saw_valid_event = True
+        if not choices:
+            return False
+        first = choices[0]
+        if not isinstance(first, dict):
+            return False
+        delta = first.get("delta")
+        if not isinstance(delta, dict):
+            delta = first.get("message")
+        if isinstance(delta, dict):
+            content_piece = _extract_text_value(delta.get("content"))
+            if content_piece:
+                content_parts.append(content_piece)
+            reasoning_piece = _extract_text_value(
+                delta.get("reasoning_content") or delta.get("reasoning")
+            )
+            if reasoning_piece:
+                reasoning_parts.append(reasoning_piece)
+        return False
+
+    first_line = True
+    for raw_line in lines:
+        if time.monotonic() > overall_deadline:
+            raise AnalystError(
+                f"流式响应总耗时超过上限（{total_limit:g}s），可在模型配置中调大超时时间或切换更快模型"
+            )
+        line = raw_line.strip("\r\n")
+        if first_line:
+            line = line.lstrip("\ufeff")
+            first_line = False
+        if not line:
+            if _flush_event():
+                done = True
+                break
+            continue
+        if line.startswith(":"):
+            continue
+        if line.startswith("data:"):
+            piece = line[5:].lstrip(" ")
+            if piece.strip() == "[DONE]":
+                if data_buffer and _flush_event():
+                    done = True
+                    break
+                done = True
+                break
+            data_buffer.append(piece)
+            candidate = "\n".join(data_buffer).strip()
+            if candidate.startswith("{") and candidate.endswith("}"):
+                try:
+                    json.loads(candidate)
+                except ValueError:
+                    pass
+                else:
+                    if _flush_event():
+                        done = True
+                        break
+
+    if not done and data_buffer:
+        _flush_event()
+
+    final_text = "".join(content_parts).strip() or "".join(reasoning_parts).strip()
+    if final_text:
+        return final_text
+    if not saw_valid_event:
+        raise AnalystError("响应结构不符合 chat/completions 契约")
+    raise AnalystError("接口返回空内容")
+
+
+def _extract_response_markdown(
+    response: Any,
+    *,
+    is_stream_response: bool,
+    overall_deadline: float,
+    total_limit: float,
+) -> str:
+    """统一解析流式 SSE 或非流式 JSON 响应，兼容忽略 ``stream: true`` 的网关与测试替身。"""
+    headers_obj = getattr(response, "headers", None)
+    content_type = ""
+    if headers_obj is not None and hasattr(headers_obj, "get"):
+        content_type = str(headers_obj.get("content-type") or "").lower()
+
+    has_iter_lines = callable(getattr(response, "iter_lines", None))
+    if "text/event-stream" in content_type and has_iter_lines:
+        return _parse_sse_stream(
+            response.iter_lines(),
+            overall_deadline=overall_deadline,
+            total_limit=total_limit,
+        )
+
+    if "application/json" in content_type or not is_stream_response or not has_iter_lines:
+        if is_stream_response and callable(getattr(response, "read", None)):
+            response.read()
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise AnalystError("响应结构不符合 chat/completions 契约") from exc
+        return _parse_json_completion(body)
+
+    # Content-Type 缺失或为 text/plain 等非标值：按首个非空行自动识别 SSE 或 JSON。
+    lines_iter = iter(response.iter_lines())
+    first_non_empty: str | None = None
+    for raw_line in lines_iter:
+        if time.monotonic() > overall_deadline:
+            raise AnalystError(
+                f"流式响应总耗时超过上限（{total_limit:g}s），可在模型配置中调大超时时间或切换更快模型"
+            )
+        if raw_line.strip():
+            first_non_empty = raw_line
+            break
+    if first_non_empty is None:
+        raise AnalystError("接口返回空内容")
+
+    first_non_empty = first_non_empty.lstrip("\ufeff")
+    stripped_first = first_non_empty.lstrip()
+    if stripped_first.startswith(("data:", "event:", ":", "id:", "retry:")):
+        return _parse_sse_stream(
+            itertools.chain((first_non_empty,), lines_iter),
+            overall_deadline=overall_deadline,
+            total_limit=total_limit,
+        )
+
+    all_lines = [first_non_empty]
+    for raw_line in lines_iter:
+        if time.monotonic() > overall_deadline:
+            raise AnalystError(
+                f"流式响应总耗时超过上限（{total_limit:g}s），可在模型配置中调大超时时间或切换更快模型"
+            )
+        all_lines.append(raw_line)
+    try:
+        body = json.loads("\n".join(all_lines))
+    except ValueError as exc:
+        raise AnalystError("响应结构不符合 chat/completions 契约") from exc
+    return _parse_json_completion(body)
+
+
 class OpenAICompatibleAnalyst(BaseAnalyst):
     """OpenAI 兼容 ``/chat/completions`` 接口研判策略。"""
 
@@ -103,30 +340,95 @@ class OpenAICompatibleAnalyst(BaseAnalyst):
         alerts: Sequence[AlertORM],
         evidence: Sequence[NormalizedEventORM],
     ) -> AnalystResult:
-        url = f"{self._settings.llm_base_url.rstrip('/')}/chat/completions"
-        payload = {
+        url = build_chat_completions_url(self._settings.llm_base_url)
+        timeout_s = self._settings.effective_llm_timeout
+        httpx_timeout = build_llm_httpx_timeout(timeout_s)
+        total_limit = max(timeout_s * 3.0, 300.0)
+        trust_env = not is_local_llm_url(self._settings.llm_base_url)
+
+        base_payload: dict[str, Any] = {
             "model": self._settings.llm_model,
             "temperature": 0.2,
             "messages": self._build_messages(incident, alerts, evidence),
         }
         api_key = self._settings.llm_api_key.strip()
-        headers = {"Content-Type": "application/json"}
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "text/event-stream, application/json",
+        }
         if api_key:  # 本地 Ollama 等免鉴权端点不发送空的 "Bearer "
             headers["Authorization"] = f"Bearer {api_key}"
-        try:
-            with httpx.Client(timeout=self._settings.effective_llm_timeout) as client:
-                response = client.post(url, json=payload, headers=headers)
-        except httpx.HTTPError as exc:  # TimeoutException / TransportError / ...
-            raise AnalystError(f"网络异常：{exc}") from exc
 
-        if response.status_code != 200:
-            raise AnalystError(f"接口返回非 200：{response.status_code}")
         try:
-            content = response.json()["choices"][0]["message"]["content"]
-        except (KeyError, IndexError, TypeError, ValueError) as exc:
-            raise AnalystError("响应结构不符合 chat/completions 契约") from exc
-        if not isinstance(content, str) or not content.strip():
-            raise AnalystError("接口返回空内容")
+            with httpx.Client(
+                timeout=httpx_timeout,
+                follow_redirects=True,
+                trust_env=trust_env,
+            ) as client:
+                overall_deadline = time.monotonic() + total_limit
+                if callable(getattr(client, "stream", None)):
+                    stream_payload = {**base_payload, "stream": True}
+                    with client.stream(
+                        "POST", url, json=stream_payload, headers=headers
+                    ) as response:
+                        if response.status_code != 200:
+                            if callable(getattr(response, "read", None)):
+                                response.read()
+                            detail = extract_error_detail(response)
+                            suffix = f"：{detail}" if detail else ""
+                            raise AnalystError(f"接口返回非 200：{response.status_code}{suffix}")
+                        content = _extract_response_markdown(
+                            response,
+                            is_stream_response=True,
+                            overall_deadline=overall_deadline,
+                            total_limit=total_limit,
+                        )
+                else:
+                    # 兼容仅实现 .post() 的测试替身或极简客户端
+                    response = client.post(url, json=base_payload, headers=headers)
+                    if response.status_code != 200:
+                        detail = extract_error_detail(response)
+                        suffix = f"：{detail}" if detail else ""
+                        raise AnalystError(f"接口返回非 200：{response.status_code}{suffix}")
+                    content = _extract_response_markdown(
+                        response,
+                        is_stream_response=False,
+                        overall_deadline=overall_deadline,
+                        total_limit=total_limit,
+                    )
+        except AnalystError as exc:
+            redacted = redact_secret(str(exc), api_key)
+            if redacted != str(exc):
+                raise AnalystError(redacted) from exc
+            raise
+        except httpx.ConnectTimeout as exc:
+            raise AnalystError(
+                redact_secret(
+                    f"连接超时（connect timeout={httpx_timeout.connect:g}s），"
+                    f"请检查 API Base URL、网络连通性或代理设置：{exc}",
+                    api_key,
+                )
+            ) from exc
+        except httpx.ReadTimeout as exc:
+            raise AnalystError(
+                redact_secret(
+                    f"响应超时（read timeout={timeout_s:g}s），"
+                    f"可在模型配置中调大超时时间或检查端点响应速度：{exc}",
+                    api_key,
+                )
+            ) from exc
+        except httpx.TimeoutException as exc:
+            raise AnalystError(
+                redact_secret(
+                    f"请求超时（timeout={timeout_s:g}s），可在模型配置中调大超时时间：{exc}",
+                    api_key,
+                )
+            ) from exc
+        except httpx.HTTPError as exc:  # TransportError / ConnectError / ...
+            raise AnalystError(redact_secret(f"网络异常：{exc}", api_key)) from exc
+        except ImportError as exc:  # 例如环境变量设置了 socks5 代理但未安装 socksio
+            raise AnalystError(redact_secret(f"网络代理依赖缺失：{exc}", api_key)) from exc
+
         return AnalystResult(markdown=content.strip(), model=self._settings.llm_model)
 
     @staticmethod

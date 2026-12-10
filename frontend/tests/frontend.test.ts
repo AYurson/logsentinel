@@ -8,6 +8,8 @@ import { computeLayeredPositions } from '../src/components/soc/graphLayout';
 import { MarkdownPanel } from '../src/components/soc/MarkdownPanel';
 import { EmptyState } from '../src/components/ui/EmptyState';
 import { Segmented } from '../src/components/ui/Segmented';
+import { AnalysisPanel } from '../src/pages/incidents/AnalysisPanel';
+import { parseLlmTimeoutInput } from '../src/components/LlmConfigModal';
 import { BATCH_MODE_LABELS, BATCH_STATUS_META } from '../src/lib/batch';
 import { classifyHighlight, splitHighlights } from '../src/lib/evidence';
 import { filenameFromDisposition } from '../src/lib/export';
@@ -260,4 +262,41 @@ test('React UI components render accessible markup, GFM tables, and safe links',
     createElement(RouteErrorBoundary, null, createElement('span', null, 'healthy')),
   );
   assert.ok(boundaryOkHtml.includes('healthy'));
+
+  const timeoutDegradedHtml = renderToStaticMarkup(
+    createElement(AnalysisPanel, {
+      markdown: '## 1. 结论',
+      source: 'template_fallback',
+      model: null,
+      degradedReason: 'AnalystError: 响应超时（read timeout=15s）',
+      generatedAt: null,
+      analyzing: false,
+      error: null,
+      onAnalyze: () => {},
+      onOpenLlmConfig: () => {},
+    }),
+  );
+  assert.ok(timeoutDegradedHtml.includes('调整超时配置'));
+
+  const offlineDegradedHtml = renderToStaticMarkup(
+    createElement(AnalysisPanel, {
+      markdown: '## 1. 结论',
+      source: 'template_fallback',
+      model: null,
+      degradedReason: '未配置 LLM 凭据，使用离线模板研判',
+      generatedAt: null,
+      analyzing: false,
+      error: null,
+      onAnalyze: () => {},
+      onOpenLlmConfig: () => {},
+    }),
+  );
+  assert.ok(!offlineDegradedHtml.includes('调整超时配置'));
+
+  assert.equal(parseLlmTimeoutInput(''), 90);
+  assert.equal(parseLlmTimeoutInput('   '), 90);
+  assert.equal(parseLlmTimeoutInput('abc'), 90);
+  assert.equal(parseLlmTimeoutInput('1'), 3);
+  assert.equal(parseLlmTimeoutInput('999'), 300);
+  assert.equal(parseLlmTimeoutInput('120'), 120);
 });

@@ -114,7 +114,7 @@ def test_settings_defaults(clean_env: None) -> None:
     assert settings.llm_base_url == "https://api.openai.com/v1"
     assert settings.llm_api_key == ""
     assert settings.llm_model == "gpt-4o-mini"
-    assert settings.llm_timeout == 15
+    assert settings.llm_timeout == 90
     assert settings.llm_enabled is False
 
 

@@ -15,7 +15,10 @@
 from __future__ import annotations
 
 import json
+import math
 import time
+from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 from sqlalchemy.orm import Session
@@ -28,9 +31,11 @@ from app.repositories.orm_models import SystemSettingORM
 LLM_CONFIG_KEY = "llm_config"
 
 #: 超时默认值与允许区间（秒）。
-DEFAULT_TIMEOUT_SECONDS = 20.0
+DEFAULT_TIMEOUT_SECONDS = 90.0
 MIN_TIMEOUT_SECONDS = 1.0
-MAX_TIMEOUT_SECONDS = 120.0
+MAX_TIMEOUT_SECONDS = 300.0
+#: 连接建立超时上限（秒）：与读取超时解耦，避免不可达主机卡满整个 read timeout。
+DEFAULT_CONNECT_TIMEOUT_SECONDS = 15.0
 
 
 # ------------------------------------------------------------------ 纯函数工具
@@ -57,16 +62,78 @@ def _coerce_float(value: object) -> float | None:
     if value is None or isinstance(value, bool):
         return None
     try:
-        return float(value)  # type: ignore[arg-type]
+        num = float(value)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return None
+    return num if math.isfinite(num) else None
 
 
 def _validate_base_url(base_url: str) -> str:
     text = (base_url or "").strip()
-    if text and not text.lower().startswith(("http://", "https://")):
-        raise ValueError("base_url 必须以 http:// 或 https:// 开头")
+    if text:
+        if not text.lower().startswith(("http://", "https://")):
+            raise ValueError("base_url 必须以 http:// 或 https:// 开头")
+        try:
+            parsed = urlparse(text)
+        except ValueError as exc:
+            raise ValueError("base_url 格式非法") from exc
+        if not parsed.hostname:
+            raise ValueError("base_url 缺少有效主机名")
     return text
+
+
+def build_chat_completions_url(base_url: str) -> str:
+    """规范化 ``base_url`` 并拼接 ``/chat/completions``（避免用户误填完整路径时重复拼接）。"""
+    clean = (base_url or "").strip().rstrip("/")
+    if clean.lower().endswith("/chat/completions"):
+        return clean
+    return f"{clean}/chat/completions"
+
+
+def build_llm_httpx_timeout(timeout_seconds: float) -> httpx.Timeout:
+    """构造连接/读取解耦的 ``httpx.Timeout``。
+
+    * ``connect`` / ``pool`` 上限为 15s，快速暴露网络不可达或代理故障；
+    * ``read`` 遵循用户配置（默认 90s，流式模式下作用于相邻分片间隔），避免长报告或推理模型超时。
+    """
+    read_timeout = max(MIN_TIMEOUT_SECONDS, float(timeout_seconds))
+    connect_timeout = min(DEFAULT_CONNECT_TIMEOUT_SECONDS, read_timeout)
+    write_timeout = min(30.0, max(15.0, read_timeout))
+    pool_timeout = min(DEFAULT_CONNECT_TIMEOUT_SECONDS, read_timeout)
+    return httpx.Timeout(
+        connect=connect_timeout,
+        read=read_timeout,
+        write=write_timeout,
+        pool=pool_timeout,
+    )
+
+
+def extract_error_detail(response: Any, *, max_len: int = 200) -> str:
+    """从非 200 响应中提取简短可读的上游错误摘要（兼容极简测试替身）。"""
+    try:
+        body = response.json()
+    except Exception:  # noqa: BLE001 - 非 JSON 或替身未实现
+        body = None
+    if isinstance(body, dict):
+        err = body.get("error")
+        if isinstance(err, dict):
+            msg = err.get("message") or err.get("code") or err.get("type")
+            if isinstance(msg, str) and msg.strip():
+                return msg.strip()[:max_len]
+        elif isinstance(err, str) and err.strip():
+            return err.strip()[:max_len]
+        for key in ("detail", "message"):
+            val = body.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()[:max_len]
+    try:
+        text = getattr(response, "text", None)
+    except Exception:  # noqa: BLE001 - 未读取的流式响应或替身
+        text = None
+    if isinstance(text, str) and text.strip():
+        compact = " ".join(text.strip().split())
+        return compact[:max_len]
+    return ""
 
 
 def _validate_timeout(value: object) -> float:
@@ -80,12 +147,16 @@ def _validate_timeout(value: object) -> float:
     return seconds
 
 
-def _redact(message: str, secret: str) -> str:
+def redact_secret(message: str, secret: str) -> str:
     """兜底脱敏：外部异常文本里若回显了凭据，替换为 ``***``。"""
     text = str(message)
-    if secret and secret in text:
-        text = text.replace(secret, "***")
+    clean_secret = (secret or "").strip()
+    if clean_secret and clean_secret in text:
+        text = text.replace(clean_secret, "***")
     return text
+
+
+_redact = redact_secret
 
 
 # ------------------------------------------------------------------ 持久化读写
@@ -173,7 +244,7 @@ def save_llm_config(
     *,
     base_url: str,
     model: str,
-    timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    timeout: float | None = None,
     api_key: str | None = None,
     clear_api_key: bool = False,
 ) -> dict[str, object]:
@@ -184,16 +255,30 @@ def save_llm_config(
     """
     clean_base_url = _validate_base_url(base_url)
     clean_model = (model or "").strip()
-    clean_timeout = _validate_timeout(timeout)
+    existing_runtime = _read_runtime_config(session)
+    if timeout is not None:
+        clean_timeout = _validate_timeout(timeout)
+    else:
+        saved_timeout = (
+            _coerce_float(existing_runtime.get("timeout"))
+            if existing_runtime is not None
+            else None
+        )
+        if (
+            saved_timeout is not None
+            and MIN_TIMEOUT_SECONDS <= saved_timeout <= MAX_TIMEOUT_SECONDS
+        ):
+            clean_timeout = saved_timeout
+        else:
+            clean_timeout = DEFAULT_TIMEOUT_SECONDS
 
     if clear_api_key:
         effective_key = ""
     elif api_key is not None and api_key.strip():
         effective_key = api_key.strip()
     else:
-        runtime = _read_runtime_config(session)
-        if runtime is not None and "api_key" in runtime:
-            effective_key = str(runtime.get("api_key") or "")
+        if existing_runtime is not None and "api_key" in existing_runtime:
+            effective_key = str(existing_runtime.get("api_key") or "")
         else:
             effective_key = get_settings().llm_api_key
 
@@ -245,7 +330,7 @@ def test_llm_connection(
             "message": "请先填写 API Key（本地 Ollama 除外）",
         }
 
-    url = f"{eff_base_url.rstrip('/')}/chat/completions"
+    url = build_chat_completions_url(eff_base_url)
     headers = {"Content-Type": "application/json"}
     if eff_key:
         headers["Authorization"] = f"Bearer {eff_key}"
@@ -255,22 +340,58 @@ def test_llm_connection(
         "max_tokens": 8,
         "temperature": 0,
     }
+    httpx_timeout = build_llm_httpx_timeout(eff_timeout)
+    trust_env = not is_local_llm_url(eff_base_url)
 
     started = time.perf_counter()
     try:
-        with httpx.Client(timeout=eff_timeout) as client:
+        with httpx.Client(
+            timeout=httpx_timeout,
+            follow_redirects=True,
+            trust_env=trust_env,
+        ) as client:
             response = client.post(url, json=payload, headers=headers)
+    except httpx.ConnectTimeout as exc:
+        return _failure(
+            eff_base_url,
+            eff_model,
+            eff_key,
+            started,
+            f"连接超时（connect timeout={httpx_timeout.connect:g}s），请检查 API Base URL、网络连通性或代理设置：{exc}",
+        )
+    except httpx.ReadTimeout as exc:
+        return _failure(
+            eff_base_url,
+            eff_model,
+            eff_key,
+            started,
+            f"模型响应超时（read timeout={eff_timeout:g}s），请调大超时时间或检查端点状态：{exc}",
+        )
+    except httpx.TimeoutException as exc:
+        return _failure(
+            eff_base_url,
+            eff_model,
+            eff_key,
+            started,
+            f"请求超时（timeout={eff_timeout:g}s），请调大超时时间后重试：{exc}",
+        )
     except httpx.HTTPError as exc:
         return _failure(
             eff_base_url, eff_model, eff_key, started, f"网络异常：{type(exc).__name__}: {exc}"
         )
-    except ValueError as exc:  # 客户端侧构造失败（非法 URL / 头字段等）
+    except (ValueError, ImportError) as exc:  # 客户端侧构造失败（非法 URL / 头字段 / SOCKS 代理依赖等）
         return _failure(eff_base_url, eff_model, eff_key, started, f"请求构造失败：{exc}")
 
     latency_ms = int((time.perf_counter() - started) * 1000)
     if response.status_code != 200:
+        detail = extract_error_detail(response)
+        suffix = f"：{detail}" if detail else ""
         return _failure(
-            eff_base_url, eff_model, eff_key, started, f"接口返回非 200（HTTP {response.status_code}）"
+            eff_base_url,
+            eff_model,
+            eff_key,
+            started,
+            f"接口返回非 200（HTTP {response.status_code}）{suffix}",
         )
     try:
         body = response.json()
@@ -307,14 +428,19 @@ def _failure(
 
 
 __all__ = [
+    "DEFAULT_CONNECT_TIMEOUT_SECONDS",
     "DEFAULT_TIMEOUT_SECONDS",
     "LLM_CONFIG_KEY",
     "MAX_TIMEOUT_SECONDS",
     "MIN_TIMEOUT_SECONDS",
+    "build_chat_completions_url",
+    "build_llm_httpx_timeout",
+    "extract_error_detail",
     "get_effective_llm_settings",
     "get_llm_config_view",
     "is_local_llm_url",
     "mask_api_key",
+    "redact_secret",
     "save_llm_config",
     "test_llm_connection",
 ]

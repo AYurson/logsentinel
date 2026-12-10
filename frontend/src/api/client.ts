@@ -160,7 +160,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       cache: 'no-store',
     });
   } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') throw error;
+    if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) throw error;
     throw new ApiRequestError(0, `无法连接后端服务（${API_PREFIX}${path}），请确认 FastAPI 已启动`);
   }
 
@@ -198,8 +198,15 @@ export function updateLlmConfig(payload: LlmConfigUpdatePayload): Promise<LlmCon
   return request<LlmConfigView>('/system/llm-config', { method: 'PUT', json: payload });
 }
 
-export function testLlmConfig(payload: LlmConfigTestPayload): Promise<LlmConfigTestResult> {
-  return request<LlmConfigTestResult>('/system/llm-config/test', { method: 'POST', json: payload });
+export function testLlmConfig(
+  payload: LlmConfigTestPayload,
+  signal?: AbortSignal,
+): Promise<LlmConfigTestResult> {
+  return request<LlmConfigTestResult>('/system/llm-config/test', {
+    method: 'POST',
+    json: payload,
+    signal,
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -315,10 +322,14 @@ export function updateIncidentStatus(
   });
 }
 
-/** LLM 优先、失败自动降级为离线模板的研判生成。 */
-export function analyzeIncident(incidentId: string): Promise<IncidentAnalysis> {
+/** LLM 优先、失败自动降级为离线模板的研判生成（不设短超时，跟随服务端流式读取与超时上限）。 */
+export function analyzeIncident(
+  incidentId: string,
+  signal?: AbortSignal,
+): Promise<IncidentAnalysis> {
   return request<IncidentAnalysis>(`/incidents/${encodeURIComponent(incidentId)}/analyze`, {
     method: 'POST',
+    signal,
   });
 }
 
