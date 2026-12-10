@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -251,7 +253,9 @@ test('light theme palette is high-contrast, purple-free, and drives chart option
   assert.equal(light.ink, '#0A0A0C');
   assert.equal(light.lineStrong, '#18181B');
   assert.equal(light.security, '#C81E1E');
-  assert.equal(light.privacy, '#0F666C');
+  assert.equal(light.securityHigh, '#D97706');
+  assert.equal(light.privacy, '#1D4ED8');
+  assert.equal(light.neutral, '#15803D');
 
   const forbidden = ['#A855F7', '#EC4899', '#D8B4FE', '#C084FC', '#8B5CF6', '#F472B6'];
   const lightGraph = getGraphCategoryVisuals('light');
@@ -439,4 +443,95 @@ test('React UI components render accessible markup, GFM tables, and safe links',
   assert.equal(parseLlmTimeoutInput('1'), 3);
   assert.equal(parseLlmTimeoutInput('999'), 300);
   assert.equal(parseLlmTimeoutInput('120'), 120);
+});
+
+type Rgb = [number, number, number];
+
+function rgbToLab([r, g, b]: Rgb): [number, number, number] {
+  const lin = [r, g, b].map((c) => {
+    const s = c / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  const x = (lin[0] * 0.4124 + lin[1] * 0.3576 + lin[2] * 0.1805) / 0.95047;
+  const y = (lin[0] * 0.2126 + lin[1] * 0.7152 + lin[2] * 0.0722) / 1.0;
+  const z = (lin[0] * 0.0193 + lin[1] * 0.1192 + lin[2] * 0.9505) / 1.08883;
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const fx = f(x);
+  const fy = f(y);
+  const fz = f(z);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+
+function deltaE76(a: Rgb, b: Rgb): number {
+  const [l1, a1, b1] = rgbToLab(a);
+  const [l2, a2, b2] = rgbToLab(b);
+  return Math.hypot(l1 - l2, a1 - a2, b1 - b2);
+}
+
+function hueGapDeg(a: Rgb, b: Rgb): number {
+  const ha = hueOfCssColor(`rgb(${a[0]}, ${a[1]}, ${a[2]})`);
+  const hb = hueOfCssColor(`rgb(${b[0]}, ${b[1]}, ${b[2]})`);
+  if (ha === null || hb === null) return 0;
+  const diff = Math.abs(ha - hb);
+  return Math.min(diff, 360 - diff);
+}
+
+function parseCssThemeTokens(css: string, selector: string): Record<string, Rgb> {
+  const idx = css.indexOf(selector);
+  assert.ok(idx >= 0, `未找到样式块：${selector}`);
+  const start = css.indexOf('{', idx);
+  const end = css.indexOf('}', start);
+  const block = css.slice(start + 1, end);
+  const result: Record<string, Rgb> = {};
+  for (const match of block.matchAll(/(--c-[a-z-]+)\s*:\s*(\d+)\s+(\d+)\s+(\d+)\s*;/g)) {
+    result[match[1]] = [Number(match[2]), Number(match[3]), Number(match[4])];
+  }
+  return result;
+}
+
+test('adjacent semantic severity and domain tokens maintain unmistakable perceptual separation in both themes', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');
+  const themes: Array<{ name: string; selector: string }> = [
+    { name: 'dark', selector: "html[data-theme='dark']" },
+    { name: 'light', selector: "html[data-theme='light']" },
+  ];
+
+  for (const { name, selector } of themes) {
+    const t = parseCssThemeTokens(css, selector);
+    const critVsHighHue = hueGapDeg(t['--c-security-critical'], t['--c-security-high']);
+    const critVsHighDe = deltaE76(t['--c-security-critical'], t['--c-security-high']);
+    assert.ok(
+      critVsHighHue >= 25 && critVsHighDe >= 20,
+      `[${name}] 危急(--c-security-critical) 与 高危(--c-security-high) 过于接近：色相差 ${critVsHighHue.toFixed(1)}° (<25°), ΔE=${critVsHighDe.toFixed(1)} (<20)；请拉开红与橙黄的色相与明度`,
+    );
+
+    const fgCritVsHighHue = hueGapDeg(t['--c-fg-critical'], t['--c-fg-high']);
+    const fgCritVsHighDe = deltaE76(t['--c-fg-critical'], t['--c-fg-high']);
+    assert.ok(
+      fgCritVsHighHue >= 25 && fgCritVsHighDe >= 20,
+      `[${name}] 危急前景(--c-fg-critical) 与 高危前景(--c-fg-high) 过于接近：色相差 ${fgCritVsHighHue.toFixed(1)}° (<25°), ΔE=${fgCritVsHighDe.toFixed(1)} (<20)`,
+    );
+
+    const privVsBaseHue = hueGapDeg(t['--c-privacy-sensitive'], t['--c-baseline']);
+    const privVsBaseDe = deltaE76(t['--c-privacy-sensitive'], t['--c-baseline']);
+    assert.ok(
+      privVsBaseHue >= 45 && privVsBaseDe >= 30,
+      `[${name}] 隐私侵犯(--c-privacy-sensitive) 与 正常基线(--c-baseline) 过于接近：色相差 ${privVsBaseHue.toFixed(1)}° (<45°), ΔE=${privVsBaseDe.toFixed(1)} (<30)；请勿将隐私青绿与基线绿混在同一色相区`,
+    );
+
+    const fgPrivVsBaseHue = hueGapDeg(t['--c-fg-sensitive'], t['--c-fg-baseline']);
+    const fgPrivVsBaseDe = deltaE76(t['--c-fg-sensitive'], t['--c-fg-baseline']);
+    assert.ok(
+      fgPrivVsBaseHue >= 45 && fgPrivVsBaseDe >= 25,
+      `[${name}] 隐私前景(--c-fg-sensitive) 与 基线前景(--c-fg-baseline) 过于接近：色相差 ${fgPrivVsBaseHue.toFixed(1)}° (<45°), ΔE=${fgPrivVsBaseDe.toFixed(1)} (<25)`,
+    );
+
+    for (const key of ['--c-privacy-sensitive', '--c-privacy-magenta', '--c-fg-sensitive', '--c-fg-magenta']) {
+      const rgb = t[key];
+      const h = hueOfCssColor(`rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`);
+      if (h !== null) {
+        assert.ok(h < 250 || h > 340, `[${name}] ${key} 色相 ${h.toFixed(1)}° 落入禁用紫/洋红区`);
+      }
+    }
+  }
 });

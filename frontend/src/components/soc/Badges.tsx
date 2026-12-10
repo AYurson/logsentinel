@@ -105,7 +105,12 @@ const SEVERITY_TONES: Record<Severity, Tone> = {
 export function SeverityBadge({ severity, className }: { severity: Severity; className?: string }) {
   const { label, tone, dot } = toneOf(SEVERITY_TONES, severity);
   return (
-    <BadgeShell tone={tone} dot={dot} className={className} title={`严重级别：${label}`}>
+    <BadgeShell
+      tone={tone}
+      dot={dot}
+      className={cx(`badge-sev-${severity}`, className)}
+      title={`严重级别：${label}`}
+    >
       {label}
     </BadgeShell>
   );
@@ -142,7 +147,12 @@ const RISK_DOMAIN_TONES: Record<RiskDomain, Tone> = {
 export function RiskDomainBadge({ riskDomain, className }: { riskDomain: RiskDomain; className?: string }) {
   const { label, tone, dot } = toneOf(RISK_DOMAIN_TONES, riskDomain);
   return (
-    <BadgeShell tone={tone} dot={dot} className={className} title={`风险域：${label}`}>
+    <BadgeShell
+      tone={tone}
+      dot={dot}
+      className={cx(`badge-domain-${riskDomain}`, className)}
+      title={`风险域：${label}`}
+    >
       {label}
     </BadgeShell>
   );

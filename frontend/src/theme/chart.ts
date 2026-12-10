@@ -32,9 +32,9 @@ export interface ChartColors {
 export const CHART_COLORS: ChartColors = {
   security: '#F43F5E',
   securityHigh: '#F97316',
-  privacy: '#479A9E',
-  privacyMagenta: '#6A8CAF',
-  neutral: '#10B981',
+  privacy: '#5686C6',
+  privacyMagenta: '#4A9396',
+  neutral: '#22B573',
   info: '#38BDF8',
   caution: '#F59E0B',
   edgeNeutral: '#7C8799',
@@ -49,15 +49,15 @@ export const CHART_COLORS: ChartColors = {
   inkFaint: '#7C8799',
 };
 
-/** 浅色高对比图表色：深绯红 / 焦橙 / 矿石青 / 钢蓝 / 松绿 / 印刷蓝，无色相落在紫洋红区间。 */
+/** 浅色高对比图表色：深绯红 / 琥珀橙 / 钴蓝 / 深青钢 / 森绿 / 印刷蓝，色相大间距且无紫洋红。 */
 export const LIGHT_CHART_COLORS: ChartColors = {
   security: '#C81E1E',
-  securityHigh: '#C2410C',
-  privacy: '#0F666C',
-  privacyMagenta: '#1E4E79',
-  neutral: '#047857',
+  securityHigh: '#D97706',
+  privacy: '#1D4ED8',
+  privacyMagenta: '#0F5F73',
+  neutral: '#15803D',
   info: '#035388',
-  caution: '#A16207',
+  caution: '#B59410',
   edgeNeutral: '#52525B',
   canvas: '#F4F4F0',
   surface: '#FFFFFF',

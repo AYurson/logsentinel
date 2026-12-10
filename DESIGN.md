@@ -17,7 +17,7 @@
 
 ## 3. 深色视觉基准与响应式纪律
 - 保持 `canvas #090D16` / `surface #111827` + 1px `border-line`，无渐变装饰、无阴影堆叠，外圆角与内圆角层次协调，保持充足卡片内边距与行距。
-- **禁止深色背景配紫色/洋红**：全站（品牌图标、导航与页面图标、隐私域语义色、ECharts 图表、关系图谱及导出 HTML 报告）一律禁用紫色与洋红系（`#A855F7` / `#D8B4FE` / `#EC4899` 等），隐私域改用低饱和矿石青（`#479A9E` / `#8EC6C9`）与柔和灰蓝（`#6A8CAF` / `#A3BDD4`），避免典型 AI 紫黑刺眼感。
+- **禁止深色背景配紫色/洋红，并保证相邻语义色清晰可辨**：全站（品牌图标、导航与页面图标、隐私域语义色、ECharts 图表、关系图谱及导出 HTML 报告）一律禁用紫色与洋红系（`#A855F7` / `#D8B4FE` / `#EC4899` 等）；深色模式下隐私域使用低饱和钢蓝（`#5686C6` / `#94B8E8`），正常基线使用翠绿（`#22B573` / `#6EE7A8`），与基线绿保持 >= 60° 色相差，既不刺眼也不混淆。
 - **页面图标低对比度克制化**：品牌图标不使用手绘红紫盾牌，改用 Lucide 图标库低对比度中性灰盾徽（含浏览器 favicon 统一灰蓝盾）；侧栏导航图标、页头与卡片功能图标统一采用低对比度中性灰阶（默认 `ink-faint`、悬停/激活 `ink-muted`），让视线聚焦在数据与告警内容本身。
 - 语义色仅用于风险域、级别与状态；`.mono` 统一 `tabular-nums`，长串使用 `[overflow-wrap:anywhere]`；桌面 `1440px` 表格免滚动，手机 `390px` 全路由 0px 横向溢出。
 
@@ -25,6 +25,8 @@
 - **切换与持久化**：顶栏批次选择器与后端状态之间提供「浅色 / 深色」单选按钮（Lucide `Sun` / `Moon`），即时切换并写入 `localStorage['logsentinel-theme']`；仅接受 `light | dark`，默认 `dark`。`index.html` 内联防闪烁脚本在首帧前同步 `data-theme`、`dark/light` class、`theme-color` 与 `color-scheme`，避免浅色闪烁。SSR / Node 测试环境安全回退深色。
 - **纸面与墨线**：浅色画布为微暖纸白 `#F4F4F0`，卡片纯白 `#FFFFFF`，沉降区浅岩灰 `#EAEAE4`；主文字近黑 `#0A0A0C`，次级 `#3F3F46`，辅助 `#52525B`；卡片、输入框、表格与按钮使用 `#18181B` 锐利高对比边框（主卡片 1.5px），表格行分割 `#D4D4D8`。不使用模糊大阴影、渐变或毛玻璃装饰。
 - **实心墨黑主操作**：浅色下 `.btn-primary` / `.btn-active` 为实心墨黑 `#0A0A0C` 底 + 纯白文字，悬停 `#27272A`；侧栏激活项为白底墨边卡片 + 墨黑左标与图标。破坏性操作保留高对比绯红语义。
-- **高对比矿石颜料语义色（全站严禁紫色 / 洋红）**：`security.critical #C81E1E`、`security.high #C2410C`、`privacy.sensitive #0F666C`、`privacy.magenta→#1E4E79`（深靛钢蓝替代）、`baseline #047857`、`info #035388`、`caution #A16207`；徽章采用白纸底 + 墨黑边 + 深色语义文字与圆点。禁止 `#A855F7 / #EC4899 / #D8B4FE` 等紫洋红。
+- **高对比语义色与可区分徽章（全站严禁紫色 / 洋红）**：
+  - 浅色色板：`security.critical #C81E1E`（fg `#991B1B`）、`security.high #D97706`（fg `#8F4B05`）、`caution #B59410`（fg `#6B5905`）、`privacy.sensitive #1D4ED8`（fg `#1E40AF`，钴蓝）、`privacy.magenta #0F5F73`（fg `#0B4A5A`，深青钢）、`baseline #15803D`（fg `#166534`，森绿）、`info #035388`（fg `#084280`）；
+  - 浅色徽章按语义区分底色与边框：`危急` 为实心绯红底 `#B91C1C` + 纯白字/白点，`高危` 为暖琥珀浅底 `#FEF3C7` + 橙边 `#D97706`，`中危` 为淡黄底 `#FEFCE8` + 金边 `#B59410`；`安全威胁` 为淡红底 `#FEF2F2`、`隐私侵犯` 为钴蓝浅底 `#EFF6FF`、`正常基线` 为森绿浅底 `#F0FDF4`，彻底杜绝 `危急`/`高危` 或 `隐私侵犯`/`正常基线` 人眼混淆（由 `frontend/tests/frontend.test.ts` 的色相与 CIELAB $\Delta E$ 自动化测试守卫）。
 - **图表随主题实时重绘**：`chart.ts` 通过 `getChartColors(theme)`、`getSourceColors(theme)`、`getRiskDomainChartColors(theme)`、`getGraphCategoryVisuals(theme)` 提供双主题色板；浅色坐标轴与标签接近墨黑、网格为清晰虚线，Tooltip 为纯白纸面 + `#18181B` 墨边且无深色阴影。关系图谱节点、连线、标签、图例与 Tooltip 同步切换。
 - **深色基准不退化**：`CHART_COLORS / SOURCE_COLORS / RISK_DOMAIN_CHART_COLORS / GRAPH_CATEGORY_VISUALS` 及默认函数参数仍指向原深色值；`dark` 模式继续使用 `canvas #090D16 / surface #111827` 的低对比克制 SOC 观感。

@@ -26,18 +26,18 @@
     --c-ink-faint: 124 135 153;
     --c-security-critical: 244 63 94;
     --c-security-high: 249 115 22;
-    --c-privacy-sensitive: 71 154 158;
-    --c-privacy-magenta: 106 140 175;
-    --c-baseline: 16 185 129;
+    --c-privacy-sensitive: 86 134 198;
+    --c-privacy-magenta: 74 147 150;
+    --c-baseline: 34 181 115;
     --c-info: 56 189 248;
     --c-caution: 245 158 11;
     --c-fg-critical: 253 164 181;
     --c-fg-high: 253 186 116;
     --c-fg-caution: 252 211 77;
     --c-fg-info: 125 211 252;
-    --c-fg-sensitive: 142 198 201;
-    --c-fg-magenta: 163 189 212;
-    --c-fg-baseline: 110 231 183;
+    --c-fg-sensitive: 148 184 232;
+    --c-fg-magenta: 142 198 201;
+    --c-fg-baseline: 110 231 168;
   }
 
   html[data-theme='light'] {
@@ -54,19 +54,19 @@
     --c-ink-muted: 63 63 70;
     --c-ink-faint: 82 82 91;
     --c-security-critical: 200 30 30;
-    --c-security-high: 194 65 12;
-    --c-privacy-sensitive: 15 102 108;
-    --c-privacy-magenta: 30 78 121;
-    --c-baseline: 4 120 87;
+    --c-security-high: 217 119 6;
+    --c-privacy-sensitive: 29 78 216;
+    --c-privacy-magenta: 15 95 115;
+    --c-baseline: 21 128 61;
     --c-info: 3 83 136;
-    --c-caution: 161 98 7;
+    --c-caution: 181 148 16;
     --c-fg-critical: 153 27 27;
-    --c-fg-high: 154 52 18;
-    --c-fg-caution: 133 77 14;
+    --c-fg-high: 143 75 5;
+    --c-fg-caution: 107 89 5;
     --c-fg-info: 8 66 128;
-    --c-fg-sensitive: 11 79 84;
-    --c-fg-magenta: 22 58 92;
-    --c-fg-baseline: 6 95 70;
+    --c-fg-sensitive: 30 64 175;
+    --c-fg-magenta: 11 74 90;
+    --c-fg-baseline: 22 101 52;
   }
 
   html,
@@ -325,11 +325,57 @@
     font-weight: 600;
   }
 
-  /* 徽章：白纸底 + 墨黑锐边，文字与圆点保留深色矿石语义颜料 */
+  /* 徽章：浅色高对比语义区分（避免危急/高危、隐私/基线同底同框而人眼混淆） */
   html[data-theme='light'] .badge-shell {
     border-color: rgb(var(--c-line-strong));
     background-color: rgb(var(--c-surface));
     font-weight: 600;
+  }
+
+  /* 危急：实心绯红底 + 纯白字/白点，最高优先级一眼区分 */
+  html[data-theme='light'] .badge-shell.badge-sev-critical {
+    border-color: #7f1d1d;
+    background-color: #b91c1c;
+    color: #ffffff;
+  }
+
+  html[data-theme='light'] .badge-shell.badge-sev-critical > span:first-child {
+    background-color: #ffffff;
+  }
+
+  /* 高危：暖琥珀橙浅底 + 橙色边 + 深琥珀字，与实心红彻底拉开 */
+  html[data-theme='light'] .badge-shell.badge-sev-high {
+    border-color: #d97706;
+    background-color: #fef3c7;
+    color: rgb(var(--c-fg-high));
+  }
+
+  /* 中危：淡柠黄底 + 橄榄金边 */
+  html[data-theme='light'] .badge-shell.badge-sev-medium {
+    border-color: #b59410;
+    background-color: #fefce8;
+    color: rgb(var(--c-fg-caution));
+  }
+
+  /* 安全威胁域：淡绯红底 + 深红边 */
+  html[data-theme='light'] .badge-shell.badge-domain-security {
+    border-color: #c81e1e;
+    background-color: #fef2f2;
+    color: rgb(var(--c-fg-critical));
+  }
+
+  /* 隐私侵犯域：高对比钴蓝底/边（与正常基线绿色色相差 > 80°） */
+  html[data-theme='light'] .badge-shell.badge-domain-privacy {
+    border-color: #1d4ed8;
+    background-color: #eff6ff;
+    color: rgb(var(--c-fg-sensitive));
+  }
+
+  /* 正常基线域：清脆森绿底/边 */
+  html[data-theme='light'] .badge-shell.badge-domain-neutral {
+    border-color: #16a34a;
+    background-color: #f0fdf4;
+    color: rgb(var(--c-fg-baseline));
   }
 
   /* 侧栏：浅岩灰沉降面 + 墨黑结构边；激活项为白底深边卡片 */
