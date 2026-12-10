@@ -7,9 +7,7 @@ import type { Config } from 'tailwindcss';
  * - 画布 / 卡片 / 边框 / 文字四级中性色；
  * - 风险域语义双色：security（红 / 橙）与 privacy（紫 / 洋红）互不混用；
  * - baseline（正常基线）与 info（信息级）只表达状态；
- * - caution 为派生色，仅用于 severity=medium，避免与 security.high 混淆。
- *
- * 字体不依赖网络字体（答辩需断网演示），按本机已安装字体回退。
+ * - fg.* 为深色表面上的高对比前景字色令牌（>= 9:1），避免各组件自行跨出令牌体系。
  */
 const config: Config = {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
@@ -43,6 +41,15 @@ const config: Config = {
         baseline: '#10B981',
         info: '#38BDF8',
         caution: '#F59E0B',
+        fg: {
+          critical: '#FDA4B5',
+          high: '#FDBA74',
+          caution: '#FCD34D',
+          info: '#7DD3FC',
+          sensitive: '#D8B4FE',
+          magenta: '#F9A8D4',
+          baseline: '#6EE7B7',
+        },
       },
       fontFamily: {
         sans: [
@@ -67,9 +74,6 @@ const config: Config = {
           '"Noto Sans Mono CJK SC"',
           'monospace',
         ],
-      },
-      fontSize: {
-        '2xs': ['0.6875rem', { lineHeight: '1rem' }],
       },
       borderRadius: {
         DEFAULT: '0.375rem',

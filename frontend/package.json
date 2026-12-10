@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "test": "tsc -p tsconfig.test.json --noEmit && esbuild tests/frontend.test.ts --bundle --platform=node --format=cjs --jsx=automatic --outfile=/tmp/logsentinel-fe-test.cjs && node --test /tmp/logsentinel-fe-test.cjs",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview"
   },
@@ -23,6 +24,7 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
+    "esbuild": "^0.25.12",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.15",
     "typescript": "~5.6.3",

@@ -1,27 +1,8 @@
 import { Waypoints } from 'lucide-react';
+import { cx, formatSecondsText, formatUtcParts, parseUtc } from '../../lib/format';
 import type { AttackChainStep, Severity } from '../../types/api';
 import { RISK_DOMAIN_LABELS, SEVERITY_LABELS, SourceTypeBadge, StageBadge } from './Badges';
 
-/* ------------------------------------------------------------------ */
-/* 跨日志攻击链时间线                                                    */
-/* ------------------------------------------------------------------ */
-
-/*
- * 设计要点：
- * - 左侧 1px 竖轨串联各步，圆点按「风险域 + 级别」着色：安全威胁走红 / 橙 / 琥珀，
- *   隐私侵犯走洋红 / 紫，正常基线走绿；级别只影响同一风险域内的深浅，不跨域混用。
- * - 每步首行是等宽技术元信息（UTC 时间精确到秒、攻击阶段、日志来源、规则 ID），
- *   主体是告警标题与「主机 · 主体 → 目标」等宽路径摘要。
- * - 选中态：左侧 2px 语义色边界 + 抬升表面（bg-surface-raised），不叠加发光与阴影。
- */
-
-type ClassValue = string | false | null | undefined;
-
-function cx(...parts: ClassValue[]): string {
-  return parts.filter((part): part is string => typeof part === 'string' && part.length > 0).join(' ');
-}
-
-/** 安全威胁域内按级别取色；隐私域与基线域在 dotClassOf 中单独处理。 */
 const SECURITY_DOT: Record<Severity, string> = {
   critical: 'bg-security-critical',
   high: 'bg-security-high',
@@ -40,51 +21,37 @@ function dotClassOf(step: AttackChainStep): string {
   return SECURITY_DOT[step.severity] ?? 'bg-ink-faint';
 }
 
-/* ------------------------------------------------------------------ */
-/* 时间格式化：后端统一 ISO-8601 UTC，统一按 UTC 展示                     */
-/* ------------------------------------------------------------------ */
-
-const ISO_OFFSET = /(?:Z|[+-]\d{2}:?\d{2})$/i;
-
-function pad2(value: number): string {
-  return String(value).padStart(2, '0');
+function gapSecondsBetween(prevIso: string, currIso: string): number {
+  const prev = parseUtc(prevIso);
+  const curr = parseUtc(currIso);
+  if (!prev || !curr) return 0;
+  return Math.max(0, Math.round((curr.getTime() - prev.getTime()) / 1000));
 }
-
-function parseUtc(timestamp: string): Date | null {
-  const raw = typeof timestamp === 'string' ? timestamp.trim() : '';
-  if (!raw) return null;
-  // 缺省时区后缀时按 UTC 解析，避免浏览器本地时区把链路时间整体偏移
-  const date = new Date(ISO_OFFSET.test(raw) ? raw : `${raw}Z`);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function formatUtc(timestamp: string): { date: string; time: string } {
-  const parsed = parseUtc(timestamp);
-  if (!parsed) return { date: '--', time: typeof timestamp === 'string' ? timestamp : '' };
-  return {
-    date: `${parsed.getUTCFullYear()}-${pad2(parsed.getUTCMonth() + 1)}-${pad2(parsed.getUTCDate())}`,
-    time: `${pad2(parsed.getUTCHours())}:${pad2(parsed.getUTCMinutes())}:${pad2(parsed.getUTCSeconds())}`,
-  };
-}
-
-/* ------------------------------------------------------------------ */
-/* 单步                                                                 */
-/* ------------------------------------------------------------------ */
 
 interface TimelineRowProps {
   step: AttackChainStep;
-  index: number;
+  showDate: boolean;
+  gapSeconds: number;
+  isFirst: boolean;
   isLast: boolean;
   active: boolean;
   onSelect?: (step: AttackChainStep) => void;
 }
 
-function TimelineRow({ step, index, isLast, active, onSelect }: TimelineRowProps) {
+function TimelineRow({
+  step,
+  showDate,
+  gapSeconds,
+  isFirst,
+  isLast,
+  active,
+  onSelect,
+}: TimelineRowProps) {
   const dotClass = dotClassOf(step);
   const dotTitle = `${RISK_DOMAIN_LABELS[step.risk_domain] ?? step.risk_domain} · ${
     SEVERITY_LABELS[step.severity] ?? step.severity
   }`;
-  const { date, time } = formatUtc(step.timestamp);
+  const { date, time } = formatUtcParts(step.timestamp);
   const actor = step.actor?.trim() || '—';
   const target = step.target?.trim() || '—';
   const summaryTitle = `${step.host} · ${actor} → ${target}`;
@@ -108,27 +75,32 @@ function TimelineRow({ step, index, isLast, active, onSelect }: TimelineRowProps
           <span
             className={cx(
               'absolute bottom-0 left-1/2 w-px -translate-x-1/2 bg-line',
-              index === 0 ? 'top-[16px]' : 'top-0',
+              isFirst ? 'top-[18px]' : 'top-0',
             )}
             aria-hidden="true"
           />
         ) : null}
         <span
-          className={cx('relative mt-[12px] h-2 w-2 flex-none rounded-full', dotClass)}
+          className={cx('relative mt-[14px] h-2 w-2 flex-none rounded-full', dotClass)}
           title={dotTitle}
         />
       </span>
       <span className="min-w-0 flex-1 py-2">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <time className="mono text-[11px] text-ink-faint" dateTime={step.timestamp} title="UTC 时间">
-            {date} <span className="text-ink">{time}</span>
+          <time
+            className="mono text-[11px] text-ink-faint"
+            dateTime={step.timestamp}
+            title={`${date} ${time} UTC`}
+          >
+            {showDate ? <span className="mr-1">{date}</span> : null}
+            <span className="text-ink">{time}</span>
           </time>
           <StageBadge stage={step.stage} />
           <SourceTypeBadge sourceType={step.source_type} />
           <span className="mono text-[11px] text-ink-muted" title={`规则 ID：${step.rule_id}`}>
             {step.rule_id}
           </span>
-          <span className="ml-auto mono text-[11px] text-ink-faint" title="该告警聚合的原始事件数">
+          <span className="mono ml-auto text-[11px] text-ink-faint" title="该告警聚合的原始事件数">
             {eventCount} 事件
           </span>
         </span>
@@ -136,49 +108,57 @@ function TimelineRow({ step, index, isLast, active, onSelect }: TimelineRowProps
           {step.title}
         </span>
         <span
-          className="mt-0.5 flex items-center gap-1.5 mono text-[11px] text-ink-muted"
+          className="mono mt-0.5 flex flex-col gap-0.5 text-[11px] text-ink-muted sm:flex-row sm:items-center sm:gap-1.5"
           title={summaryTitle}
         >
-          <span className="max-w-[36%] truncate text-ink-faint">{step.host}</span>
-          <span className="text-ink-faint" aria-hidden="true">
+          <span className="truncate text-ink-faint sm:max-w-[28%]">{step.host}</span>
+          <span className="hidden text-ink-faint sm:inline" aria-hidden="true">
             ·
           </span>
-          <span className="max-w-[36%] truncate">{actor}</span>
-          <span className="text-ink-faint" aria-hidden="true">
-            →
+          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+            <span className="max-w-[44%] truncate">{actor}</span>
+            <span className="text-ink-faint" aria-hidden="true">
+              →
+            </span>
+            <span className="min-w-0 flex-1 truncate">{target}</span>
           </span>
-          <span className="min-w-0 flex-1 truncate">{target}</span>
         </span>
       </span>
     </>
   );
 
   return (
-    <li className="relative">
-      {onSelect ? (
-        <button
-          type="button"
-          className={rowClass}
-          aria-current={active ? 'true' : undefined}
-          onClick={() => onSelect(step)}
-        >
-          {content}
-        </button>
-      ) : (
-        <div className={rowClass}>{content}</div>
-      )}
-    </li>
+    <>
+      {gapSeconds > 60 ? (
+        <li className="flex items-center gap-3 px-2 py-0.5" aria-hidden="true">
+          <span className="relative flex w-4 flex-none justify-center py-2">
+            <span className="h-full border-l border-dashed border-line-strong" />
+          </span>
+          <span className="mono text-[11px] text-ink-faint">
+            间隔 {formatSecondsText(gapSeconds)}
+          </span>
+        </li>
+      ) : null}
+      <li className="relative">
+        {onSelect ? (
+          <button
+            type="button"
+            className={rowClass}
+            aria-current={active ? 'true' : undefined}
+            onClick={() => onSelect(step)}
+          >
+            {content}
+          </button>
+        ) : (
+          <div className={rowClass}>{content}</div>
+        )}
+      </li>
+    </>
   );
 }
 
-/* ------------------------------------------------------------------ */
-/* 时间线                                                               */
-/* ------------------------------------------------------------------ */
-
 export interface AttackTimelineProps {
-  /** 按时间升序排列的攻击链步骤（后端已排序，前端不再重排） */
   steps: AttackChainStep[];
-  /** 当前选中的告警 ID，用于与右侧日志证据联动高亮 */
   activeAlertId?: string | null;
   onSelectAlert?: (step: AttackChainStep) => void;
   className?: string;
@@ -209,21 +189,31 @@ export function AttackTimeline({
 
   return (
     <div className={className}>
-      <div className="mb-1 flex items-center justify-between gap-2 px-2">
-        <span className="eyebrow">Attack Chain · {steps.length} Steps</span>
-        <span className="eyebrow">UTC</span>
+      <div className="mb-1 flex items-center justify-between gap-2 px-2 text-[11px] text-ink-faint">
+        <span>共 {steps.length} 步跨日志链路</span>
+        <span className="mono">时间均按 UTC 展示</span>
       </div>
       <ol className="flex flex-col">
-        {steps.map((step, index) => (
-          <TimelineRow
-            key={step.alert_id}
-            step={step}
-            index={index}
-            isLast={index === steps.length - 1}
-            active={step.alert_id === activeAlertId}
-            onSelect={onSelectAlert}
-          />
-        ))}
+        {steps.map((step, index) => {
+          const prev = index > 0 ? steps[index - 1] : null;
+          const prevDate = prev ? formatUtcParts(prev.timestamp).date : null;
+          const currDate = formatUtcParts(step.timestamp).date;
+          const showDate = index === 0 || currDate !== prevDate;
+          const gapSeconds = prev ? gapSecondsBetween(prev.timestamp, step.timestamp) : 0;
+
+          return (
+            <TimelineRow
+              key={step.alert_id}
+              step={step}
+              showDate={showDate}
+              gapSeconds={gapSeconds}
+              isFirst={index === 0}
+              isLast={index === steps.length - 1}
+              active={step.alert_id === activeAlertId}
+              onSelect={onSelectAlert}
+            />
+          );
+        })}
       </ol>
     </div>
   );

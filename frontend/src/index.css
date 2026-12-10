@@ -11,6 +11,7 @@
 @layer base {
   :root {
     color-scheme: dark;
+    --header-h: 56px;
   }
 
   html,
@@ -68,12 +69,17 @@
   details > summary::-webkit-details-marker {
     display: none;
   }
+
+  /* 消除 Chrome / Linux Electron 原生下拉箭头与自绘图标叠加 */
+  select.field-select::-ms-expand {
+    display: none;
+  }
 }
 
 @layer components {
   /* 卡片容器：#111827 表面 + 1px #1F2937 边框，不叠加阴影与渐变 */
   .panel {
-    @apply rounded-lg border border-line bg-surface;
+    @apply min-w-0 rounded-lg border border-line bg-surface;
   }
 
   .panel-head {
@@ -88,9 +94,9 @@
     @apply mt-0.5 text-[11px] leading-relaxed text-ink-muted;
   }
 
-  /* 小号英文/技术标签 */
+  /* 小号技术标签（克制使用） */
   .eyebrow {
-    @apply font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint;
+    @apply font-mono text-[11px] uppercase tracking-[0.12em] text-ink-faint;
   }
 
   /* 技术标识（IP / PID / 路径 / 规则 ID / 批次 ID）统一等宽 + 等宽数字 */
@@ -103,7 +109,7 @@
   }
 
   .btn {
-    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-surface px-2.5 py-1.5 text-[12px] leading-none text-ink-muted transition-colors hover:border-line-strong hover:text-ink disabled:cursor-not-allowed disabled:hover:border-line disabled:hover:text-ink-muted;
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-surface px-2.5 py-1.5 text-[12px] leading-none text-ink-muted transition-colors hover:border-line-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-line disabled:hover:text-ink-muted;
   }
 
   .btn-primary {
@@ -115,18 +121,33 @@
   }
 
   .field {
-    @apply w-full rounded-md border border-line bg-canvas px-3 py-1.5 text-[13px] text-ink placeholder:text-ink-faint disabled:cursor-not-allowed;
+    @apply w-full rounded-md border border-line bg-canvas px-3 py-1.5 text-[12px] text-ink placeholder:text-ink-faint disabled:cursor-not-allowed;
   }
 
   .code-block {
-    @apply overflow-x-auto rounded-md border border-line bg-canvas px-3 py-2.5 font-mono text-[11px] leading-relaxed text-ink-muted;
+    @apply max-w-full overflow-x-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-md border border-line bg-canvas px-3 py-2.5 font-mono text-[11px] leading-relaxed text-ink-muted;
   }
 
   .table-head {
-    @apply whitespace-nowrap px-3 py-2 text-left text-[11px] font-medium text-ink-faint;
+    @apply whitespace-nowrap px-2.5 py-2 text-left text-[11px] font-medium text-ink-faint;
   }
 
+  /* 单元格默认允许截断/换行；需要强制单行的列显式使用 .table-cell-nowrap */
   .table-cell {
-    @apply whitespace-nowrap px-3 py-2.5 align-middle text-[12px] text-ink;
+    @apply px-2.5 py-2 align-middle text-[12px] text-ink;
+  }
+
+  .table-cell-nowrap {
+    @apply whitespace-nowrap px-2.5 py-2 align-middle text-[12px] text-ink;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

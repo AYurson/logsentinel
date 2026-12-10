@@ -80,12 +80,25 @@ export function SocProvider({ children }: { children: ReactNode }) {
   const [liveAlerts, setLiveAlerts] = useState<Alert[]>([]);
   const [dataVersion, setDataVersion] = useState(0);
 
-  /** 请求序号：只采纳最后一次请求的结果，避免慢响应覆盖新数据。 */
+  /** 请求序号与 SSE 版本递增防抖计时器：避免慢响应覆盖及告警突发导致的连环重拉。 */
   const batchesRequestRef = useRef(0);
   const capabilitiesRequestRef = useRef(0);
+  const dataVersionTimerRef = useRef<number | null>(null);
 
   const bumpDataVersion = useCallback(() => {
-    setDataVersion((version) => version + 1);
+    if (dataVersionTimerRef.current !== null) return;
+    dataVersionTimerRef.current = window.setTimeout(() => {
+      dataVersionTimerRef.current = null;
+      setDataVersion((version) => version + 1);
+    }, 250);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (dataVersionTimerRef.current !== null) {
+        window.clearTimeout(dataVersionTimerRef.current);
+      }
+    };
   }, []);
 
   const refreshBatches = useCallback(async () => {

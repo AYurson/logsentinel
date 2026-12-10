@@ -1,93 +1,40 @@
-/**
- * 态势总览大屏（路由 `/`）—— docs/plan-phase4.md Wave 2 Task C
- *
- * 数据来源只有三处，不做任何本地兜底：
- * - `GET /api/v1/dashboard/overview`：评分、计数、双域趋势、敏感资源、来源占比、Top IP；
- * - `GET /api/v1/alerts`：当前口径最近落库的告警；
- * - `SocContext.liveAlerts`：SSE 实时推送的告警（与落库告警按 `alert_id` 去重合并）。
- *
- * 三条硬性约束：
- * 1. 统计口径跟随全局「当前批次」（`selectedBatchId === null` 即全局汇总）；
- * 2. 回放期间靠「防抖 + 最小刷新间隔」平滑刷新，图表不闪烁、旧数据不清空；
- * 3. 无事件时不画一堆 0，只给可执行的一键回放与接入引导。
- */
-
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import type { EChartsOption } from 'echarts';
-import { ArrowRight, Download, Play, RefreshCw } from 'lucide-react';
-import { getDashboardOverview, getReportExportUrl, listAlerts } from '../api/client';
-import { RISK_DOMAIN_LABELS, RiskDomainBadge, SeverityBadge } from '../components/soc/Badges';
+import { ArrowRight, Download, Loader2, Play, RefreshCw } from 'lucide-react';
+import { getDashboardOverview, listAlerts } from '../api/client';
+import { RISK_DOMAIN_LABELS, SeverityBadge } from '../components/soc/Badges';
 import { EChartBox } from '../components/soc/EChartBox';
 import { useSoc } from '../context/SocContext';
-import type {
-  Alert,
-  DashboardOverview,
-  ReplaySpeed,
-  RiskDomain,
-  SourceShare,
-  SourceType,
-  TimelinePoint,
-  TopSensitiveResource,
-} from '../types/api';
+import { downloadReport } from '../lib/export';
+import {
+  cx,
+  describeError,
+  formatCount,
+  formatUtcClock,
+  formatUtcCompact,
+  parseUtc,
+} from '../lib/format';
+import { sourceColorOf } from '../theme/chart';
+import type { Alert, DashboardOverview, ReplaySpeed, ReportFormat, RiskDomain } from '../types/api';
+import { KpiCard } from './dashboard/KpiCard';
+import {
+  buildResourceOption,
+  buildSourceOption,
+  buildTimelineOption,
+  toTimelineRows,
+} from './dashboard/chartOptions';
 
-/* ------------------------------------------------------------------ */
-/* 常量                                                                 */
-/* ------------------------------------------------------------------ */
-
-/** 「一键演示回放」固定使用的答辩剧本与倍速。 */
 const DEMO_SCENARIO_ID = 'scenario_intrusion_privacy';
 const DEMO_SPEED: ReplaySpeed = 5;
 
-/** dataVersion 抖动时的防抖窗口、两次取数之间的最小间隔与防抖最长等待（毫秒）。 */
 const REFRESH_DEBOUNCE_MS = 700;
 const MIN_REFRESH_GAP_MS = 1_000;
 const MAX_REFRESH_WAIT_MS = 2_500;
-
-/** 落库告警分页大小与合并后实时流的展示上限。 */
 const ALERT_PAGE_SIZE = 12;
 const STREAM_LIMIT = 40;
 
-/** 趋势图补零的时间桶上限：超过即放弃补零，避免把稀疏长跨度硬撑成密集折线。 */
-const MAX_TIMELINE_BUCKETS = 96;
-
-/** 趋势 / 告警流面板与下排三面板的固定高度：等高对齐，避免出现半空的大卡片。 */
 const PRIMARY_ROW_HEIGHT = 'h-[360px]';
 const SECONDARY_ROW_HEIGHT = 'h-[336px]';
-
-/** 敏感资源轴标签的最大字符数（超出取中间截断，保留根目录与文件名）。 */
-const RESOURCE_LABEL_CHARS = 26;
-
-const COLOR = {
-  security: '#F43F5E',
-  privacy: '#A855F7',
-  neutral: '#10B981',
-  surface: '#111827',
-  line: '#1F2937',
-  lineStrong: '#2C384B',
-  ink: '#F3F4F6',
-  inkMuted: '#9CA3AF',
-  inkFaint: '#7C8799',
-} as const;
-
-/**
- * 日志源配色：刻意避开红 / 橙 / 紫 / 粉 / 琥珀 / 翠绿等风险语义色，
- * 只用青蓝与石板灰两族表达「占比」，不与风险域抢语义。
- */
-const SOURCE_COLORS: Record<SourceType, string> = {
-  auth: '#38BDF8',
-  syslog: '#0EA5E9',
-  auditd: '#94A3B8',
-  logcat: '#2DD4BF',
-};
-const SOURCE_FALLBACK_COLOR = '#64748B';
-
-const DOMAIN_COLORS: Record<RiskDomain, string> = {
-  security: COLOR.security,
-  privacy: COLOR.privacy,
-  neutral: COLOR.neutral,
-};
 
 const DOMAIN_DOT_CLASS: Record<RiskDomain, string> = {
   security: 'bg-security-critical',
@@ -95,395 +42,18 @@ const DOMAIN_DOT_CLASS: Record<RiskDomain, string> = {
   neutral: 'bg-baseline',
 };
 
-/**
- * 图表等宽字体族：刻意不加内层引号——tooltip 的 HTML 片段写在 `style="…"` 属性里，
- * 带引号的字体名会把属性截断。
- */
-const CHART_MONO = 'JetBrains Mono, IBM Plex Mono, Menlo, Consolas, monospace';
+const DOMAIN_RAIL_CLASS: Record<RiskDomain, string> = {
+  security: 'bg-security-critical/80',
+  privacy: 'bg-privacy-sensitive/80',
+  neutral: 'bg-baseline/80',
+};
 
-/* ------------------------------------------------------------------ */
-/* 工具函数                                                             */
-/* ------------------------------------------------------------------ */
-
-type ClassValue = string | false | null | undefined;
-
-function cx(...parts: ClassValue[]): string {
-  return parts.filter((part): part is string => typeof part === 'string' && part.length > 0).join(' ');
+interface Notice {
+  tone: 'info' | 'error';
+  text: string;
 }
 
-function pad(value: number): string {
-  return String(value).padStart(2, '0');
-}
-
-function formatCount(value: number): string {
-  return Number.isFinite(value) ? Math.round(value).toLocaleString('en-US') : '0';
-}
-
-function toDate(iso: string): Date | null {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-/** `02:17:11`（UTC） */
-function formatUtcClock(iso: string): string {
-  const date = toDate(iso);
-  if (!date) return iso;
-  return `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
-}
-
-/** `12-01 02:17:11`（UTC）：跨天告警也不会被误读成今天。 */
-function formatUtcStamp(iso: string): string {
-  const date = toDate(iso);
-  if (!date) return iso;
-  return `${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${formatUtcClock(iso)}`;
-}
-
-/** 时间轴刻度：短于 1 小时精确到秒避免重复分钟刻度，超过 36 小时补日期。 */
-function formatAxisTick(epochMs: number, spanMs: number): string {
-  const date = new Date(epochMs);
-  const hhmm = `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
-  if (spanMs < 3_600_000) {
-    return `${hhmm}:${pad(date.getUTCSeconds())}`;
-  }
-  if (spanMs <= 36 * 3_600_000) return hhmm;
-  return `${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${hhmm}`;
-}
-
-function sourceColor(sourceType: string): string {
-  return (SOURCE_COLORS as Record<string, string>)[sourceType] ?? SOURCE_FALLBACK_COLOR;
-}
-
-function withAlpha(hex: string, alpha: number): string {
-  const value = hex.replace('#', '');
-  const r = Number.parseInt(value.slice(0, 2), 16);
-  const g = Number.parseInt(value.slice(2, 4), 16);
-  const b = Number.parseInt(value.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
-/** 路径 / 设备名中间截断：`/home/alice/…personal_diary_2026.txt`，两端信息都保留。 */
-function truncateMiddle(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const head = Math.ceil((max - 1) * 0.42);
-  const tail = max - 1 - head;
-  return `${text.slice(0, head)}…${text.slice(text.length - tail)}`;
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-/** ECharts tooltip 回调入参（本页面只用到 dataIndex）。 */
-interface TooltipParam {
-  dataIndex?: number;
-}
-
-/* ------------------------------------------------------------------ */
-/* 图表 option                                                          */
-/* ------------------------------------------------------------------ */
-
-interface TimelineRow {
-  timestamp: string;
-  epoch: number;
-  security: number;
-  privacy: number;
-}
-
-/**
- * 后端只返回「非空时间桶」，稀疏告警直接连线会被拉成一根斜线。
- * 这里按最小桶宽把中间缺失的桶补 0，让面积图如实呈现「这段时间没有命中」。
- */
-function toTimelineRows(points: TimelinePoint[]): TimelineRow[] {
-  const rows = points
-    .map((point) => ({ ...point, epoch: Date.parse(point.timestamp) }))
-    .filter((row) => Number.isFinite(row.epoch))
-    .sort((a, b) => a.epoch - b.epoch);
-  if (rows.length < 2) return rows;
-
-  let step = Number.POSITIVE_INFINITY;
-  for (let index = 1; index < rows.length; index += 1) {
-    const delta = rows[index].epoch - rows[index - 1].epoch;
-    if (delta > 0 && delta < step) step = delta;
-  }
-  if (!Number.isFinite(step) || step <= 0) return rows;
-
-  const last = rows[rows.length - 1].epoch;
-  if ((last - rows[0].epoch) / step > MAX_TIMELINE_BUCKETS) return rows;
-
-  const byEpoch = new Map(rows.map((row) => [row.epoch, row]));
-  const filled: TimelineRow[] = [];
-  for (let epoch = rows[0].epoch; epoch <= last; epoch += step) {
-    filled.push(
-      byEpoch.get(epoch) ?? {
-        timestamp: new Date(epoch).toISOString(),
-        epoch,
-        security: 0,
-        privacy: 0,
-      },
-    );
-  }
-  return filled;
-}
-
-function tooltipRow(label: string, value: string, color?: string): string {
-  const dot = color
-    ? `<span style="width:8px;height:8px;border-radius:9999px;background:${color};display:inline-block"></span>`
-    : `<span style="width:8px;display:inline-block"></span>`;
-  return (
-    `<div style="display:flex;align-items:center;gap:6px;margin-top:3px;font-size:12px;color:${COLOR.ink}">` +
-    dot +
-    `<span>${label}</span>` +
-    `<span style="margin-left:auto;padding-left:16px;font-family:${CHART_MONO};font-variant-numeric:tabular-nums">${value}</span>` +
-    `</div>`
-  );
-}
-
-function buildTimelineOption(rows: TimelineRow[]): EChartsOption | null {
-  if (rows.length === 0) return null;
-  const span = rows[rows.length - 1].epoch - rows[0].epoch;
-  const showSymbol = rows.length <= 24;
-  const area = (color: string) => ({
-    color: {
-      type: 'linear' as const,
-      x: 0,
-      y: 0,
-      x2: 0,
-      y2: 1,
-      colorStops: [
-        { offset: 0, color: withAlpha(color, 0.2) },
-        { offset: 1, color: withAlpha(color, 0) },
-      ],
-    },
-  });
-
-  return {
-    animationDuration: 250,
-    animationDurationUpdate: 250,
-    grid: { top: 14, right: 16, bottom: 26, left: 36 },
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: COLOR.surface,
-      borderColor: COLOR.lineStrong,
-      borderWidth: 1,
-      padding: [8, 10],
-      textStyle: { color: COLOR.ink, fontSize: 12, fontFamily: CHART_MONO },
-      axisPointer: { type: 'line', lineStyle: { color: COLOR.lineStrong, width: 1 } },
-      formatter: (params: unknown) => {
-        const list = (Array.isArray(params) ? params : [params]) as TooltipParam[];
-        const row = rows[list[0]?.dataIndex ?? -1];
-        if (!row) return '';
-        return (
-          `<div style="min-width:168px">` +
-          `<div style="font-size:11px;color:${COLOR.inkMuted}">${formatUtcStamp(row.timestamp)} UTC</div>` +
-          tooltipRow('安全威胁', formatCount(row.security), COLOR.security) +
-          tooltipRow('隐私侵犯', formatCount(row.privacy), COLOR.privacy) +
-          `</div>`
-        );
-      },
-    },
-    xAxis: {
-      type: 'time',
-      axisLine: { lineStyle: { color: COLOR.line } },
-      axisTick: { show: false },
-      splitLine: { show: false },
-      axisLabel: {
-        color: COLOR.inkFaint,
-        fontFamily: CHART_MONO,
-        fontSize: 10,
-        hideOverlap: true,
-        formatter: (value: number) => formatAxisTick(value, span),
-      },
-    },
-    yAxis: {
-      type: 'value',
-      min: 0,
-      minInterval: 1,
-      axisLine: { show: false },
-      axisTick: { show: false },
-      axisLabel: { color: COLOR.inkFaint, fontFamily: CHART_MONO, fontSize: 10 },
-      splitLine: { lineStyle: { color: COLOR.line, type: 'dashed' } },
-    },
-    series: [
-      {
-        name: '安全威胁',
-        type: 'line',
-        smooth: 0.12,
-        showSymbol,
-        symbol: 'circle',
-        symbolSize: 5,
-        lineStyle: { color: COLOR.security, width: 1.75 },
-        itemStyle: { color: COLOR.security, borderColor: COLOR.surface, borderWidth: 1 },
-        areaStyle: area(COLOR.security),
-        data: rows.map((row) => [row.epoch, row.security]),
-      },
-      {
-        name: '隐私侵犯',
-        type: 'line',
-        smooth: 0.12,
-        showSymbol,
-        symbol: 'circle',
-        symbolSize: 5,
-        lineStyle: { color: COLOR.privacy, width: 1.75 },
-        itemStyle: { color: COLOR.privacy, borderColor: COLOR.surface, borderWidth: 1 },
-        areaStyle: area(COLOR.privacy),
-        data: rows.map((row) => [row.epoch, row.privacy]),
-      },
-    ],
-  };
-}
-
-function buildResourceOption(items: TopSensitiveResource[]): EChartsOption | null {
-  if (items.length === 0) return null;
-
-  return {
-    animationDuration: 250,
-    animationDurationUpdate: 250,
-    grid: { top: 6, right: 36, bottom: 22, left: 6, containLabel: true },
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: COLOR.surface,
-      borderColor: COLOR.lineStrong,
-      borderWidth: 1,
-      padding: [8, 10],
-      textStyle: { color: COLOR.ink, fontSize: 12, fontFamily: CHART_MONO },
-      axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(148, 163, 184, 0.07)' } },
-      formatter: (params: unknown) => {
-        const list = (Array.isArray(params) ? params : [params]) as TooltipParam[];
-        const item = items[list[0]?.dataIndex ?? -1];
-        if (!item) return '';
-        const domain = item.risk_domain as RiskDomain;
-        return (
-          `<div style="max-width:320px">` +
-          `<div style="font-size:12px;color:${COLOR.ink};word-break:break-all">${escapeHtml(item.resource_target)}</div>` +
-          `<div style="margin-top:4px;font-size:11px;color:${COLOR.inkMuted}">资源类型 ${escapeHtml(item.resource_type)}</div>` +
-          tooltipRow(RISK_DOMAIN_LABELS[domain] ?? domain, `${formatCount(item.count)} 次`, DOMAIN_COLORS[domain] ?? COLOR.inkFaint) +
-          `</div>`
-        );
-      },
-    },
-    xAxis: {
-      type: 'value',
-      minInterval: 1,
-      axisLine: { show: false },
-      axisTick: { show: false },
-      axisLabel: { color: COLOR.inkFaint, fontFamily: CHART_MONO, fontSize: 10 },
-      splitLine: { lineStyle: { color: COLOR.line, type: 'dashed' } },
-    },
-    yAxis: {
-      type: 'category',
-      inverse: true,
-      data: items.map((item) => truncateMiddle(item.resource_target, RESOURCE_LABEL_CHARS)),
-      axisLine: { lineStyle: { color: COLOR.line } },
-      axisTick: { show: false },
-      axisLabel: {
-        color: COLOR.inkMuted,
-        fontFamily: CHART_MONO,
-        fontSize: 10,
-        width: 168,
-        overflow: 'truncate',
-      },
-    },
-    series: [
-      {
-        name: '受访次数',
-        type: 'bar',
-        barMaxWidth: 12,
-        data: items.map((item) => ({
-          value: item.count,
-          itemStyle: {
-            color: DOMAIN_COLORS[item.risk_domain] ?? SOURCE_FALLBACK_COLOR,
-            borderRadius: [0, 2, 2, 0],
-          },
-        })),
-        label: {
-          show: true,
-          position: 'right',
-          distance: 6,
-          color: COLOR.inkMuted,
-          fontFamily: CHART_MONO,
-          fontSize: 10,
-          formatter: '{c}',
-        },
-      },
-    ],
-  };
-}
-
-function buildSourceOption(items: SourceShare[], total: number): EChartsOption | null {
-  if (items.length === 0) return null;
-
-  return {
-    animationDuration: 250,
-    tooltip: {
-      trigger: 'item',
-      backgroundColor: COLOR.surface,
-      borderColor: COLOR.lineStrong,
-      borderWidth: 1,
-      padding: [8, 10],
-      textStyle: { color: COLOR.ink, fontSize: 12, fontFamily: CHART_MONO },
-      formatter: (params: unknown) => {
-        const param = params as TooltipParam;
-        const item = items[param.dataIndex ?? -1];
-        if (!item) return '';
-        return (
-          `<div style="min-width:140px">` +
-          `<div style="font-size:11px;color:${COLOR.inkMuted}">${escapeHtml(item.source_type)}</div>` +
-          tooltipRow('事件数', formatCount(item.count), sourceColor(item.source_type)) +
-          tooltipRow('占比', `${(item.ratio * 100).toFixed(1)}%`) +
-          `</div>`
-        );
-      },
-    },
-    title: {
-      text: formatCount(total),
-      subtext: '归一化事件',
-      left: 'center',
-      top: 'center',
-      itemGap: 2,
-      textStyle: { color: COLOR.ink, fontFamily: CHART_MONO, fontSize: 20, fontWeight: 600 },
-      subtextStyle: { color: COLOR.inkFaint, fontSize: 10 },
-    },
-    series: [
-      {
-        name: '日志源',
-        type: 'pie',
-        radius: ['64%', '88%'],
-        center: ['50%', '50%'],
-        label: { show: false },
-        labelLine: { show: false },
-        itemStyle: { borderColor: COLOR.surface, borderWidth: 2 },
-        emphasis: { scaleSize: 4 },
-        data: items.map((item) => ({
-          name: item.source_type,
-          value: item.count,
-          itemStyle: { color: sourceColor(item.source_type) },
-        })),
-      },
-    ],
-  };
-}
-
-/* ------------------------------------------------------------------ */
-/* 数据加载：防抖 + 最小间隔 + 丢弃过期响应                              */
-/* ------------------------------------------------------------------ */
-
-interface DashboardData {
-  overview: DashboardOverview | null;
-  alerts: Alert[];
-  alertsTotal: number;
-  /** 首次加载（尚无任何数据可展示） */
-  initialLoading: boolean;
-  /** 后续刷新（保留旧数据，仅做指示） */
-  refreshing: boolean;
-  error: string | null;
-  reload: () => void;
-}
-
-function useDashboardData(batchId: string | null, dataVersion: number): DashboardData {
+function useDashboardData(batchId: string | null, dataVersion: number) {
   const [overview, setOverview] = useState<DashboardOverview | null>(null);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [alertsTotal, setAlertsTotal] = useState(0);
@@ -491,11 +61,10 @@ function useDashboardData(batchId: string | null, dataVersion: number): Dashboar
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  /** 请求序号：只采纳最后一次请求的结果，慢响应不会覆盖新数据。 */
   const requestRef = useRef(0);
   const lastFetchAtRef = useRef(0);
   const lastBatchRef = useRef<string | null | undefined>(undefined);
-  /** 本轮防抖的起点：连续高频推送超过 MAX_REFRESH_WAIT_MS 就强制取一次数。 */
+  const loadedRef = useRef(false);
   const pendingSinceRef = useRef<number | null>(null);
 
   const load = useCallback(async (target: string | null) => {
@@ -508,13 +77,14 @@ function useDashboardData(batchId: string | null, dataVersion: number): Dashboar
         listAlerts({ batch_id: target ?? undefined, page: 1, page_size: ALERT_PAGE_SIZE }),
       ]);
       if (requestId !== requestRef.current) return;
+      loadedRef.current = true;
       setOverview(nextOverview);
       setAlerts(page.items);
       setAlertsTotal(page.total);
       setError(null);
     } catch (cause) {
       if (requestId !== requestRef.current) return;
-      setError(cause instanceof Error ? cause.message : '态势数据加载失败');
+      setError(describeError(cause, '态势数据加载失败'));
     } finally {
       if (requestId === requestRef.current) {
         setInitialLoading(false);
@@ -524,8 +94,7 @@ function useDashboardData(batchId: string | null, dataVersion: number): Dashboar
   }, []);
 
   useEffect(() => {
-    // 切换批次属于「口径变化」，立即取数；dataVersion 抖动（回放推送）走防抖 + 最小间隔
-    const batchChanged = lastBatchRef.current !== batchId;
+    const batchChanged = !loadedRef.current || lastBatchRef.current !== batchId;
     lastBatchRef.current = batchId;
 
     const now = Date.now();
@@ -548,48 +117,10 @@ function useDashboardData(batchId: string | null, dataVersion: number): Dashboar
   return { overview, alerts, alertsTotal, initialLoading, refreshing, error, reload };
 }
 
-/* ------------------------------------------------------------------ */
-/* 局部部件                                                             */
-/* ------------------------------------------------------------------ */
-
-interface KpiCardProps {
-  label: string;
-  value: string;
-  unit?: string;
-  /** 数值语义色；缺省用正文色（0 告警等中性场景不硬套红 / 紫） */
-  valueClassName?: string;
-  badge?: ReactNode;
-  children?: ReactNode;
-}
-
-function KpiCard({ label, value, unit, valueClassName, badge, children }: KpiCardProps) {
-  return (
-    <section className="panel flex flex-col gap-2.5 p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[12px] text-ink-muted">{label}</h2>
-        {badge}
-      </div>
-      <div className="flex items-baseline gap-1.5">
-        <span
-          className={cx(
-            'mono text-[26px] font-semibold leading-none tracking-tight',
-            valueClassName ?? 'text-ink',
-          )}
-        >
-          {value}
-        </span>
-        {unit ? <span className="mono text-[11px] text-ink-faint">{unit}</span> : null}
-      </div>
-      {children ? <div className="mt-auto">{children}</div> : null}
-    </section>
-  );
-}
-
-/** SSE 实时收到的告警标记：翠绿脉动点 + 细边框标签。 */
 function LiveTag() {
   return (
     <span
-      className="inline-flex items-center gap-1 rounded border border-baseline/40 bg-baseline/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-emerald-300"
+      className="inline-flex items-center gap-1 rounded border border-baseline/40 bg-baseline/10 px-1.5 py-0.5 text-[11px] font-medium leading-none text-fg-baseline"
       title="本次会话经 SSE 实时收到"
     >
       <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-baseline" aria-hidden="true" />
@@ -597,15 +128,6 @@ function LiveTag() {
     </span>
   );
 }
-
-interface Notice {
-  tone: 'info' | 'error';
-  text: string;
-}
-
-/* ------------------------------------------------------------------ */
-/* 页面                                                                 */
-/* ------------------------------------------------------------------ */
 
 export function DashboardPage() {
   const navigate = useNavigate();
@@ -623,12 +145,12 @@ export function DashboardPage() {
     useDashboardData(selectedBatchId, dataVersion);
 
   const [demoPending, setDemoPending] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState<ReportFormat | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
 
-  // 操作反馈 8 秒后自动收起，不长期占位
   useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(null), 8_000);
+    if (!notice || notice.tone === 'error') return;
+    const timer = window.setTimeout(() => setNotice(null), 6_000);
     return () => window.clearTimeout(timer);
   }, [notice]);
 
@@ -639,22 +161,36 @@ export function DashboardPage() {
       setSelectedBatchId(session.batch_id);
       setNotice({
         tone: 'info',
-        text: `已启动 ${DEMO_SPEED}x 剧本回放并切换到新批次，规则命中会实时推送到告警流`,
+        text: `已启动 ${DEMO_SPEED}x 演示回放并切换当前批次，规则命中将实时推送至告警流`,
       });
     } catch (cause) {
-      setNotice({
-        tone: 'error',
-        text: cause instanceof Error ? cause.message : '启动演示回放失败',
-      });
+      setNotice({ tone: 'error', text: describeError(cause, '启动演示回放失败') });
     } finally {
       setDemoPending(false);
     }
   }, [setSelectedBatchId, startScenarioReplay]);
 
+  const handleExport = useCallback(
+    async (format: ReportFormat) => {
+      setExportingFormat(format);
+      setNotice(null);
+      try {
+        const filename = await downloadReport({
+          format,
+          batch_id: selectedBatchId ?? undefined,
+        });
+        setNotice({ tone: 'info', text: `已导出审计报告：${filename}` });
+      } catch (cause) {
+        setNotice({ tone: 'error', text: describeError(cause, '审计报告导出失败') });
+      } finally {
+        setExportingFormat(null);
+      }
+    },
+    [selectedBatchId],
+  );
+
   const replayActive =
     activeReplay != null && (activeReplay.status === 'running' || activeReplay.status === 'paused');
-
-  /* ---------------------------- 派生数据 ---------------------------- */
 
   const scope = useMemo(() => {
     const batch = batches.find((item) => item.batch_id === selectedBatchId) ?? null;
@@ -668,7 +204,7 @@ export function DashboardPage() {
     if (!batch) {
       return {
         label: `批次 ${selectedBatchId.slice(0, 8)}`,
-        detail: '批次列表同步中',
+        detail: '批次同步中',
         title: selectedBatchId,
       };
     }
@@ -681,7 +217,6 @@ export function DashboardPage() {
 
   const hasData = overview != null && overview.total_events > 0;
 
-  /** SSE 实时告警同样跟随统计口径：选中批次时不混入其他批次。 */
   const scopedLiveAlerts = useMemo(
     () => liveAlerts.filter((alert) => !selectedBatchId || alert.batch_id === selectedBatchId),
     [liveAlerts, selectedBatchId],
@@ -698,11 +233,10 @@ export function DashboardPage() {
       ...alerts.filter((alert) => !scopedLiveIds.has(alert.alert_id)),
     ];
     return merged
-      .sort((a, b) => Date.parse(b.first_seen) - Date.parse(a.first_seen))
+      .sort((a, b) => (parseUtc(b.first_seen)?.getTime() ?? 0) - (parseUtc(a.first_seen)?.getTime() ?? 0))
       .slice(0, STREAM_LIMIT);
   }, [alerts, scopedLiveAlerts, scopedLiveIds]);
 
-  /** 当前流里真正来自 SSE 的条数（用于面板计数）。 */
   const liveCount = stream.filter((alert) => scopedLiveIds.has(alert.alert_id)).length;
 
   const timelineRows = useMemo(() => toTimelineRows(overview?.timeline ?? []), [overview]);
@@ -722,20 +256,20 @@ export function DashboardPage() {
       ? {
           label: '良好',
           bar: 'bg-baseline',
-          chip: 'border-baseline/40 bg-baseline/10 text-emerald-300',
+          chip: 'border-baseline/40 bg-baseline/10 text-fg-baseline',
           value: 'text-baseline',
         }
       : score >= 60
         ? {
             label: '需关注',
             bar: 'bg-caution',
-            chip: 'border-caution/40 bg-caution/10 text-amber-300',
+            chip: 'border-caution/40 bg-caution/10 text-fg-caution',
             value: 'text-caution',
           }
         : {
             label: '危急',
             bar: 'bg-security-critical',
-            chip: 'border-security-critical/40 bg-security-critical/10 text-rose-300',
+            chip: 'border-security-critical/40 bg-security-critical/10 text-fg-critical',
             value: 'text-security-critical',
           };
 
@@ -743,17 +277,13 @@ export function DashboardPage() {
   const privacyAlerts = overview?.privacy_alerts ?? 0;
   const highSeverity = overview?.high_severity_incidents ?? 0;
   const alertTotal = securityAlerts + privacyAlerts;
-  const exportBatchId = selectedBatchId ?? undefined;
-
-  /* ------------------------------ 渲染 ------------------------------ */
 
   return (
     <div className="space-y-3">
-      {/* 顶部紧凑动作栏：统计口径 + 演示回放 + 接入 / 导出入口 */}
       <section className="panel">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="eyebrow">统计口径</span>
+            <span className="text-[11px] font-medium text-ink-faint">统计口径</span>
             <span className="truncate text-[13px] font-medium text-ink" title={scope.title}>
               {scope.label}
             </span>
@@ -769,11 +299,11 @@ export function DashboardPage() {
             ) : null}
           </div>
 
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
             {refreshing ? (
               <span className="mono flex items-center gap-1 text-[11px] text-ink-faint">
                 <RefreshCw className="h-3 w-3 animate-spin" aria-hidden="true" />
-                刷新中
+                同步中
               </span>
             ) : null}
             {overview ? (
@@ -782,12 +312,7 @@ export function DashboardPage() {
               </span>
             ) : null}
 
-            {replayActive ? (
-              <Link to="/ingest" className="btn btn-primary">
-                回放进行中 · 前往控制
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
-            ) : (
+            {!replayActive ? (
               <button
                 type="button"
                 className="btn btn-primary"
@@ -795,67 +320,76 @@ export function DashboardPage() {
                 disabled={demoPending}
               >
                 <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                {demoPending ? '正在启动…' : '一键演示回放'}
+                {demoPending ? '正在启动…' : '启动演示回放'}
               </button>
-            )}
+            ) : null}
 
             <Link to="/ingest" className="btn">
-              日志接入
+              日志接入与回放
             </Link>
 
             {hasData ? (
-              <div className="flex items-center gap-1">
-                <span className="eyebrow hidden xl:inline">导出报告</span>
-                <a
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
                   className="btn"
-                  href={getReportExportUrl({ format: 'markdown', batch_id: exportBatchId })}
+                  disabled={exportingFormat !== null}
+                  onClick={() => void handleExport('markdown')}
                   title="导出当前口径的 Markdown 审计报告"
                 >
-                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  Markdown
-                </a>
-                <a
+                  {exportingFormat === 'markdown' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  {exportingFormat === 'markdown' ? '导出中…' : 'Markdown'}
+                </button>
+                <button
+                  type="button"
                   className="btn"
-                  href={getReportExportUrl({ format: 'html', batch_id: exportBatchId })}
+                  disabled={exportingFormat !== null}
+                  onClick={() => void handleExport('html')}
                   title="导出当前口径的 HTML 审计报告"
                 >
-                  HTML
-                </a>
+                  {exportingFormat === 'html' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : null}
+                  {exportingFormat === 'html' ? '导出中…' : 'HTML'}
+                </button>
               </div>
             ) : null}
           </div>
         </div>
 
-        {notice ? (
-          <p
+        {notice || error ? (
+          <div
+            role={notice?.tone === 'error' || error ? 'alert' : 'status'}
+            aria-live="polite"
             className={cx(
-              'flex items-center gap-2 border-t border-line px-4 py-2 text-[11px]',
-              notice.tone === 'error' ? 'text-security-critical' : 'text-ink-muted',
+              'flex flex-wrap items-center gap-2 border-t border-line px-4 py-2 text-[11px]',
+              notice?.tone === 'error' || error ? 'text-fg-critical' : 'text-ink-muted',
             )}
           >
             <span
               className={cx(
                 'h-1.5 w-1.5 shrink-0 rounded-full',
-                notice.tone === 'error' ? 'bg-security-critical' : 'bg-info',
+                notice?.tone === 'error' || error ? 'bg-security-critical' : 'bg-info',
               )}
               aria-hidden="true"
             />
-            {notice.text}
-          </p>
-        ) : null}
-
-        {error ? (
-          <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2 text-[11px] text-security-critical">
-            <span>态势数据加载失败：{error}</span>
-            <button type="button" className="btn" onClick={reload}>
-              重试
-            </button>
+            <span className="min-w-0 flex-1">
+              {error ? `态势数据加载失败：${error}` : notice?.text}
+            </span>
+            {error ? (
+              <button type="button" className="btn" onClick={reload}>
+                重试
+              </button>
+            ) : null}
           </div>
         ) : null}
       </section>
 
       {initialLoading && !overview ? (
-        /* 首帧：还没有任何可展示的数据，只给克制的加载占位 */
         <section className="panel flex items-center justify-center gap-2.5 px-6 py-16">
           <span
             className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-info"
@@ -864,19 +398,16 @@ export function DashboardPage() {
           <span className="mono text-[11px] text-ink-faint">正在读取态势数据…</span>
         </section>
       ) : !hasData ? (
-        /* 空态：不画 0 值 KPI 与空图，只给可执行的下一步 */
         <section className="panel px-6 py-14">
           <div className="mx-auto flex max-w-xl flex-col items-center text-center">
             <span className="eyebrow">{replayActive ? '回放进行中' : '尚无分析数据'}</span>
             <h2 className="mt-2 text-[16px] font-medium text-ink">
-              {replayActive
-                ? '首批事件落库后自动呈现态势'
-                : '启动一次剧本回放，观察完整检测链路'}
+              {replayActive ? '首批事件落库后自动呈现态势' : '启动一次剧本回放，观察完整检测链路'}
             </h2>
             <p className="mt-2 text-[12px] leading-relaxed text-ink-muted">
               {replayActive
-                ? '回放正在按时间流式写入日志，规则命中会经 SSE 实时推送；可前往「日志接入与回放」查看进度与控制。'
-                : '当前统计口径下没有任何归一化事件。回放会流式写入 auth.log / syslog / audit.log 并实时推送命中告警；也可以直接上传离线日志或接入 Android logcat。'}
+                ? '回放正在按时间流式写入日志，规则命中会经 SSE 实时推送；可前往日志接入与回放查看进度。'
+                : '当前统计口径下暂无归一化事件。可直接启动演示回放、上传离线日志或模拟 Android logcat 上报。'}
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
               {replayActive ? (
@@ -892,23 +423,22 @@ export function DashboardPage() {
                   disabled={demoPending}
                 >
                   <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                  {demoPending ? '正在启动…' : '一键启动答辩剧本回放'}
+                  {demoPending ? '正在启动…' : '启动演示回放'}
                 </button>
               )}
               <Link to="/ingest" className="btn">
-                前往日志接入与回放
+                日志接入与回放
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
             <p className="mono mt-4 text-[11px] text-ink-faint">
-              {DEMO_SCENARIO_ID} · {DEMO_SPEED}x 倍速 · 覆盖 SSH 爆破 → 提权 → 隐私文件窃取
+              {DEMO_SCENARIO_ID} · {DEMO_SPEED}x 倍速 · SSH 爆破 → 提权 → 隐私窃取
             </p>
           </div>
         </section>
       ) : (
         <>
-          {/* 4 枚 KPI */}
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <KpiCard
               label="综合安全评分"
               value={formatCount(score)}
@@ -932,15 +462,13 @@ export function DashboardPage() {
                   style={{ width: `${Math.max(0, Math.min(100, score))}%` }}
                 />
               </div>
-              <p className="mt-2 text-[11px] text-ink-faint">
-                越高越安全 · 按告警与高危事件扣分
-              </p>
+              <p className="mt-2 text-[11px] text-ink-faint">按告警与高危事件扣分</p>
             </KpiCard>
 
             <KpiCard
               label="归一化事件总量"
               value={formatCount(overview?.total_events ?? 0)}
-              unit="条事件"
+              unit="条"
               badge={<span className="chip">{overview?.source_distribution.length ?? 0} 个日志源</span>}
             >
               <ul className="flex flex-wrap gap-x-3 gap-y-1">
@@ -948,7 +476,7 @@ export function DashboardPage() {
                   <li key={item.source_type} className="flex items-center gap-1.5">
                     <span
                       className="h-2 w-2 shrink-0 rounded-sm"
-                      style={{ backgroundColor: sourceColor(item.source_type) }}
+                      style={{ backgroundColor: sourceColorOf(item.source_type) }}
                       aria-hidden="true"
                     />
                     <span className="mono text-[11px] text-ink-muted">{item.source_type}</span>
@@ -968,18 +496,16 @@ export function DashboardPage() {
                   className={cx(
                     'inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium leading-none',
                     highSeverity > 0
-                      ? 'border-security-high/40 bg-security-high/10 text-orange-300'
+                      ? 'border-security-high/40 bg-security-high/10 text-fg-high'
                       : 'border-line bg-surface-raised text-ink-faint',
                   )}
-                  title="severity 为 high / critical 的事件（Incident）数量"
+                  title="severity 为 high / critical 的事件数量"
                 >
                   高危事件 {formatCount(highSeverity)}
                 </span>
               }
             >
-              <p className="text-[11px] text-ink-faint">
-                规则域：爆破登录 · 提权 · 异常进程执行
-              </p>
+              <p className="text-[11px] text-ink-faint">爆破登录 · 提权 · 异常进程</p>
             </KpiCard>
 
             <KpiCard
@@ -988,27 +514,24 @@ export function DashboardPage() {
               unit="条"
               valueClassName={privacyAlerts > 0 ? 'text-privacy-sensitive' : 'text-ink'}
               badge={
-                <span className="inline-flex items-center gap-1 rounded border border-privacy-magenta/40 bg-privacy-magenta/10 px-1.5 py-0.5 text-[11px] font-medium leading-none text-pink-300">
+                <span className="inline-flex items-center gap-1 rounded border border-privacy-magenta/40 bg-privacy-magenta/10 px-1.5 py-0.5 text-[11px] font-medium leading-none text-fg-magenta">
                   行为级采集
                 </span>
               }
             >
-              <p className="text-[11px] text-ink-faint">
-                按进程读取凭证 / 文档 / 摄像头等行为判定，不依赖敏感词
-              </p>
+              <p className="text-[11px] text-ink-faint">凭证 / 文档 / 摄像头读取行为判定</p>
             </KpiCard>
           </div>
 
-          {/* 趋势 + 实时告警流 */}
           <div className="grid gap-3 xl:grid-cols-12">
-            <section className={cx('panel flex flex-col xl:col-span-7', PRIMARY_ROW_HEIGHT)}>
+            <section className={cx('panel flex min-w-0 flex-col xl:col-span-7', PRIMARY_ROW_HEIGHT)}>
               <div className="panel-head">
                 <div className="min-w-0">
                   <h2 className="panel-title">双域风险趋势</h2>
                   <p className="panel-note">
                     {alertTotal > 0
-                      ? '按时间桶聚合规则命中告警数，时间轴为 UTC'
-                      : '当前口径无告警，退化为按风险事件计数，时间轴为 UTC'}
+                      ? '按时间桶聚合命中告警数（UTC）'
+                      : '当前无告警，按风险事件计数（UTC）'}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
@@ -1035,7 +558,7 @@ export function DashboardPage() {
               </div>
             </section>
 
-            <section className={cx('panel flex flex-col xl:col-span-5', PRIMARY_ROW_HEIGHT)}>
+            <section className={cx('panel flex min-w-0 flex-col xl:col-span-5', PRIMARY_ROW_HEIGHT)}>
               <div className="panel-head">
                 <div className="min-w-0">
                   <h2 className="panel-title">实时告警流</h2>
@@ -1066,16 +589,22 @@ export function DashboardPage() {
                             ? `/incidents?id=${encodeURIComponent(alert.incident_id)}`
                             : '/incidents'
                         }
-                        className="group block border-b border-line px-4 py-2.5 transition-colors last:border-b-0 hover:bg-surface-raised/40"
+                        className="group relative block border-b border-line py-2.5 pl-4 pr-4 transition-colors last:border-b-0 hover:bg-surface-raised/40"
                       >
+                        <span
+                          aria-hidden="true"
+                          className={cx(
+                            'absolute bottom-2 left-0 top-2 w-0.5 rounded-r',
+                            DOMAIN_RAIL_CLASS[alert.risk_domain] ?? 'bg-line-strong',
+                          )}
+                        />
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="mono text-[11px] text-ink-faint">
-                            {formatUtcStamp(alert.first_seen)}
+                            {formatUtcCompact(alert.first_seen)}
                           </span>
                           {isLive ? <LiveTag /> : null}
                           <SeverityBadge severity={alert.severity} />
-                          <RiskDomainBadge riskDomain={alert.risk_domain} />
-                          <span className="mono ml-auto text-[10px] text-ink-faint">
+                          <span className="mono ml-auto text-[11px] text-ink-faint">
                             {alert.rule_id}
                             {alert.event_count > 1 ? ` ×${alert.event_count}` : ''}
                           </span>
@@ -1099,15 +628,14 @@ export function DashboardPage() {
             </section>
           </div>
 
-          {/* 敏感资源 + 来源占比 + Top 攻击源 IP */}
-          <div className="grid gap-3 lg:grid-cols-12">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-12">
             <section
-              className={cx('panel flex flex-col lg:col-span-6 xl:col-span-4', SECONDARY_ROW_HEIGHT)}
+              className={cx('panel flex min-w-0 flex-col xl:col-span-4', SECONDARY_ROW_HEIGHT)}
             >
               <div className="panel-head">
                 <div className="min-w-0">
                   <h2 className="panel-title">Top 受访敏感资源</h2>
-                  <p className="panel-note">按受访次数排序，悬停查看完整路径与资源类型</p>
+                  <p className="panel-note">悬停查看完整路径与资源类型</p>
                 </div>
                 <div className="hidden shrink-0 items-center gap-2.5 text-[11px] text-ink-muted sm:flex">
                   <span className="flex items-center gap-1">
@@ -1118,10 +646,6 @@ export function DashboardPage() {
                     <span className="h-2 w-2 rounded-sm bg-privacy-sensitive" aria-hidden="true" />
                     隐私
                   </span>
-                  <span className="flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-sm bg-baseline" aria-hidden="true" />
-                    基线
-                  </span>
                 </div>
               </div>
               <div className="min-h-0 flex-1 px-2 pb-2">
@@ -1130,13 +654,13 @@ export function DashboardPage() {
                   height="100%"
                   loading={initialLoading}
                   emptyTitle="当前口径没有受访敏感资源"
-                  emptyHint="敏感资源包含非中性风险域事件，以及文件 / 设备类目标"
+                  emptyHint="敏感资源包含非中性风险域事件及文件 / 设备目标"
                 />
               </div>
             </section>
 
             <section
-              className={cx('panel flex flex-col lg:col-span-6 xl:col-span-3', SECONDARY_ROW_HEIGHT)}
+              className={cx('panel flex min-w-0 flex-col xl:col-span-3', SECONDARY_ROW_HEIGHT)}
             >
               <div className="panel-head">
                 <div className="min-w-0">
@@ -1158,7 +682,7 @@ export function DashboardPage() {
                     <li key={item.source_type} className="flex items-center gap-2 text-[11px]">
                       <span
                         className="h-2 w-2 shrink-0 rounded-sm"
-                        style={{ backgroundColor: sourceColor(item.source_type) }}
+                        style={{ backgroundColor: sourceColorOf(item.source_type) }}
                         aria-hidden="true"
                       />
                       <span className="mono text-ink-muted">{item.source_type}</span>
@@ -1173,12 +697,15 @@ export function DashboardPage() {
             </section>
 
             <section
-              className={cx('panel flex flex-col lg:col-span-12 xl:col-span-5', SECONDARY_ROW_HEIGHT)}
+              className={cx(
+                'panel flex min-w-0 flex-col md:col-span-2 xl:col-span-5',
+                SECONDARY_ROW_HEIGHT,
+              )}
             >
               <div className="panel-head">
                 <div className="min-w-0">
                   <h2 className="panel-title">Top 攻击源 IP</h2>
-                  <p className="panel-note">点击 IP 跳转原始日志检索（按该 IP 过滤）</p>
+                  <p className="panel-note">点击 IP 跳转原始日志检索</p>
                 </div>
                 <span className="mono shrink-0 text-[11px] text-ink-faint">
                   {(overview?.top_source_ips.length ?? 0) > 0
@@ -1194,7 +721,7 @@ export function DashboardPage() {
                   </p>
                 </div>
               ) : (
-                <div className="min-h-0 flex-1 overflow-y-auto">
+                <div className="min-h-0 flex-1 overflow-auto">
                   <table className="w-full border-collapse">
                     <thead>
                       <tr className="border-b border-line">
@@ -1211,7 +738,7 @@ export function DashboardPage() {
                           onClick={() => navigate(`/logs?q=${encodeURIComponent(item.source_ip)}`)}
                           className="cursor-pointer border-b border-line transition-colors last:border-b-0 hover:bg-surface-raised/40"
                         >
-                          <td className="table-cell py-2">
+                          <td className="table-cell-nowrap">
                             <Link
                               to={`/logs?q=${encodeURIComponent(item.source_ip)}`}
                               onClick={(event) => event.stopPropagation()}
@@ -1221,7 +748,7 @@ export function DashboardPage() {
                               {item.source_ip}
                             </Link>
                           </td>
-                          <td className="table-cell py-2">
+                          <td className="table-cell-nowrap">
                             <span className="flex items-center gap-1.5">
                               <span
                                 className={cx(
@@ -1235,9 +762,9 @@ export function DashboardPage() {
                               </span>
                             </span>
                           </td>
-                          <td className="table-cell mono py-2 text-right">{formatCount(item.count)}</td>
-                          <td className="table-cell mono py-2 text-right text-ink-muted">
-                            {formatUtcStamp(item.last_seen)}
+                          <td className="table-cell-nowrap mono text-right">{formatCount(item.count)}</td>
+                          <td className="table-cell-nowrap mono text-right text-ink-muted">
+                            {formatUtcCompact(item.last_seen)}
                           </td>
                         </tr>
                       ))}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -10,20 +10,18 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import {
-  ApiRequestError,
-  getLlmConfig,
-  testLlmConfig,
-  updateLlmConfig,
-} from '../api/client';
+import { ApiRequestError, getLlmConfig, testLlmConfig, updateLlmConfig } from '../api/client';
 import { useSoc } from '../context/SocContext';
-import type { LlmConfigSource, LlmConfigTestResult, LlmConfigView } from '../types/api';
+import { cx } from '../lib/format';
+import type { LlmConfigTestResult, LlmConfigView } from '../types/api';
+import { LlmConfigSourceBadge } from './soc/Badges';
 
 interface LlmPreset {
   id: string;
   label: string;
   baseUrl: string;
   model: string;
+  shortModel: string;
   hint?: string;
 }
 
@@ -33,18 +31,21 @@ const LLM_PRESETS: readonly LlmPreset[] = [
     label: 'OpenAI',
     baseUrl: 'https://api.openai.com/v1',
     model: 'gpt-4o-mini',
+    shortModel: 'gpt-4o-mini',
   },
   {
     id: 'deepseek',
     label: 'DeepSeek',
     baseUrl: 'https://api.deepseek.com/v1',
     model: 'deepseek-chat',
+    shortModel: 'deepseek-chat',
   },
   {
     id: 'ollama',
     label: '本地 Ollama',
     baseUrl: 'http://localhost:11434/v1',
     model: 'qwen2.5:7b',
+    shortModel: 'qwen2.5:7b',
     hint: '本地 Ollama 无需真实密钥，在 API Key 处填入 ollama 即可启用。',
   },
   {
@@ -52,23 +53,9 @@ const LLM_PRESETS: readonly LlmPreset[] = [
     label: '硅基流动',
     baseUrl: 'https://api.siliconflow.cn/v1',
     model: 'Qwen/Qwen2.5-72B-Instruct',
+    shortModel: 'Qwen2.5-72B',
   },
 ];
-
-const SOURCE_META: Record<LlmConfigSource, { label: string; className: string }> = {
-  runtime: {
-    label: '自定义配置生效',
-    className: 'border-baseline/40 bg-baseline/10 text-baseline',
-  },
-  env: {
-    label: '环境变量生效',
-    className: 'border-info/40 bg-info/10 text-info',
-  },
-  unconfigured: {
-    label: '离线模板兜底',
-    className: 'border-caution/40 bg-caution/10 text-caution',
-  },
-};
 
 export function LlmConfigModal() {
   const { llmConfigModalOpen, closeLlmConfigModal, refreshCapabilities } = useSoc();
@@ -90,6 +77,10 @@ export function LlmConfigModal() {
   const [saving, setSaving] = useState(false);
   const [saveNotice, setSaveNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const firstInputRef = useRef<HTMLInputElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+
   const applyView = useCallback((view: LlmConfigView) => {
     setConfig(view);
     setBaseUrl(view.base_url);
@@ -104,6 +95,7 @@ export function LlmConfigModal() {
     if (!llmConfigModalOpen) return;
     let cancelled = false;
 
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setLoading(true);
     setLoadError(null);
     setTestResult(null);
@@ -120,7 +112,10 @@ export function LlmConfigModal() {
         }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+          window.requestAnimationFrame(() => firstInputRef.current?.focus());
+        }
       });
 
     return () => {
@@ -128,13 +123,42 @@ export function LlmConfigModal() {
     };
   }, [llmConfigModalOpen, applyView]);
 
+  // Esc 关闭、背景滚动锁、Tab 焦点圈闭与关闭后归还焦点
   useEffect(() => {
     if (!llmConfigModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeLlmConfigModal();
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeLlmConfigModal();
+        return;
+      }
+      if (event.key !== 'Tab' || !dialogRef.current) return;
+      const focusables = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
+
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+      openerRef.current?.focus();
+    };
   }, [llmConfigModalOpen, closeLlmConfigModal]);
 
   if (!llmConfigModalOpen) return null;
@@ -218,11 +242,9 @@ export function LlmConfigModal() {
     }
   };
 
-  const sourceMeta = config ? SOURCE_META[config.source] : null;
-
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-[2px] sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="llm-config-modal-title"
@@ -230,7 +252,10 @@ export function LlmConfigModal() {
         if (event.target === event.currentTarget) closeLlmConfigModal();
       }}
     >
-      <div className="panel w-full max-w-[560px] overflow-hidden border-line-strong bg-surface-raised">
+      <div
+        ref={dialogRef}
+        className="panel max-h-[92vh] w-full max-w-[560px] overflow-y-auto border-line-strong bg-surface-raised"
+      >
         <div className="panel-head items-center bg-surface">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-info/30 bg-info/10 text-info">
@@ -241,13 +266,7 @@ export function LlmConfigModal() {
                 <h2 id="llm-config-modal-title" className="panel-title">
                   自定义 LLM 研判模型
                 </h2>
-                {sourceMeta ? (
-                  <span
-                    className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[10px] leading-none ${sourceMeta.className}`}
-                  >
-                    {sourceMeta.label}
-                  </span>
-                ) : null}
+                {config ? <LlmConfigSourceBadge source={config.source} /> : null}
               </div>
               <p className="panel-note">
                 兼容所有 OpenAI Chat Completions 接口，保存后持久化到本地 SQLite 并即时生效
@@ -274,17 +293,19 @@ export function LlmConfigModal() {
           ) : (
             <>
               {loadError ? (
-                <div className="flex items-start gap-2 rounded-md border border-security-critical/30 bg-security-critical/10 px-3 py-2 text-[12px] text-rose-300">
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-md border border-security-critical/30 bg-security-critical/10 px-3 py-2 text-[12px] text-fg-critical"
+                >
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{loadError}</span>
                 </div>
               ) : null}
 
-              {/* 常用供应商预设 */}
               <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="eyebrow">一键预设</span>
-                  <span className="text-[11px] text-ink-faint">仅填充地址与模型，不覆盖已输入密钥</span>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-ink-muted">一键预设</span>
+                  <span className="text-[11px] text-ink-faint">仅填充地址与模型，保留已输入密钥</span>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                   {LLM_PRESETS.map((preset) => {
@@ -295,34 +316,31 @@ export function LlmConfigModal() {
                         key={preset.id}
                         type="button"
                         onClick={() => handleApplyPreset(preset)}
-                        className={`rounded-md border px-2.5 py-1.5 text-left text-[12px] transition-colors ${
+                        title={`${preset.label} · ${preset.model}`}
+                        className={cx(
+                          'rounded-md border px-2.5 py-1.5 text-left text-[12px] transition-colors',
                           active
                             ? 'border-info/50 bg-info/10 text-info'
-                            : 'border-line bg-canvas text-ink-muted hover:border-line-strong hover:text-ink'
-                        }`}
+                            : 'border-line bg-canvas text-ink-muted hover:border-line-strong hover:text-ink',
+                        )}
                       >
                         <div className="font-medium leading-tight">{preset.label}</div>
-                        <div className="mono mt-0.5 truncate text-[10px] text-ink-faint">
-                          {preset.model}
+                        <div className="mono mt-0.5 truncate text-[11px] text-ink-faint">
+                          {preset.shortModel}
                         </div>
                       </button>
                     );
                   })}
                 </div>
-                {presetHint ? (
-                  <p className="mt-1.5 text-[11px] text-info/90">{presetHint}</p>
-                ) : null}
+                {presetHint ? <p className="mt-1.5 text-[11px] text-info/90">{presetHint}</p> : null}
               </div>
 
-              {/* Base URL */}
               <div className="space-y-1">
-                <label
-                  htmlFor="llm-base-url"
-                  className="block text-[12px] font-medium text-ink"
-                >
+                <label htmlFor="llm-base-url" className="block text-[12px] font-medium text-ink">
                   API Base URL
                 </label>
                 <input
+                  ref={firstInputRef}
                   id="llm-base-url"
                   type="url"
                   value={baseUrl}
@@ -340,13 +358,9 @@ export function LlmConfigModal() {
                 </p>
               </div>
 
-              {/* Model & Timeout */}
               <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_120px]">
                 <div className="space-y-1">
-                  <label
-                    htmlFor="llm-model"
-                    className="block text-[12px] font-medium text-ink"
-                  >
+                  <label htmlFor="llm-model" className="block text-[12px] font-medium text-ink">
                     模型名称（Model）
                   </label>
                   <input
@@ -364,10 +378,7 @@ export function LlmConfigModal() {
                 </div>
 
                 <div className="space-y-1">
-                  <label
-                    htmlFor="llm-timeout"
-                    className="block text-[12px] font-medium text-ink"
-                  >
+                  <label htmlFor="llm-timeout" className="block text-[12px] font-medium text-ink">
                     超时（秒）
                   </label>
                   <input
@@ -383,13 +394,9 @@ export function LlmConfigModal() {
                 </div>
               </div>
 
-              {/* API Key */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="llm-api-key"
-                    className="block text-[12px] font-medium text-ink"
-                  >
+                  <label htmlFor="llm-api-key" className="block text-[12px] font-medium text-ink">
                     API Key
                   </label>
                   {config?.has_api_key ? (
@@ -446,23 +453,24 @@ export function LlmConfigModal() {
                         if (event.target.checked) setApiKey('');
                         setTestResult(null);
                       }}
-                      className="h-3.5 w-3.5 rounded border-line bg-canvas accent-rose-500"
+                      className="h-3.5 w-3.5 rounded border-line bg-canvas accent-security-critical"
                     />
-                    <Trash2 className="h-3 w-3 text-rose-400/80" aria-hidden="true" />
+                    <Trash2 className="h-3 w-3 text-fg-critical/80" aria-hidden="true" />
                     <span>清除已保存密钥（切回离线模板兜底）</span>
                   </label>
                 ) : null}
               </div>
 
-              {/* 连通测试反馈 */}
               {testResult ? (
                 <div
                   role="status"
-                  className={`flex items-start gap-2 rounded-md border px-3 py-2 text-[12px] leading-relaxed ${
+                  aria-live="polite"
+                  className={cx(
+                    'flex items-start gap-2 rounded-md border px-3 py-2 text-[12px] leading-relaxed',
                     testResult.ok
-                      ? 'border-baseline/35 bg-baseline/10 text-emerald-300'
-                      : 'border-security-critical/35 bg-security-critical/10 text-rose-300'
-                  }`}
+                      ? 'border-baseline/35 bg-baseline/10 text-fg-baseline'
+                      : 'border-security-critical/35 bg-security-critical/10 text-fg-critical',
+                  )}
                 >
                   {testResult.ok ? (
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-baseline" aria-hidden="true" />
@@ -483,15 +491,16 @@ export function LlmConfigModal() {
                 </div>
               ) : null}
 
-              {/* 保存反馈 */}
               {saveNotice ? (
                 <div
                   role="status"
-                  className={`flex items-start gap-2 rounded-md border px-3 py-2 text-[12px] leading-relaxed ${
+                  aria-live="polite"
+                  className={cx(
+                    'flex items-start gap-2 rounded-md border px-3 py-2 text-[12px] leading-relaxed',
                     saveNotice.tone === 'ok'
-                      ? 'border-baseline/35 bg-baseline/10 text-emerald-300'
-                      : 'border-security-critical/35 bg-security-critical/10 text-rose-300'
-                  }`}
+                      ? 'border-baseline/35 bg-baseline/10 text-fg-baseline'
+                      : 'border-security-critical/35 bg-security-critical/10 text-fg-critical',
+                  )}
                 >
                   {saveNotice.tone === 'ok' ? (
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-baseline" aria-hidden="true" />
@@ -507,7 +516,6 @@ export function LlmConfigModal() {
             </>
           )}
 
-          {/* 底部操作区 */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
             <button
               type="button"
@@ -532,14 +540,8 @@ export function LlmConfigModal() {
               >
                 取消
               </button>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={loading || saving}
-              >
-                {saving ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                ) : null}
+              <button type="submit" className="btn btn-primary" disabled={loading || saving}>
+                {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : null}
                 {saving ? '保存中…' : '保存配置'}
               </button>
             </div>

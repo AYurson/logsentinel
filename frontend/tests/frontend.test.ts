@@ -1,0 +1,263 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { RouteErrorBoundary } from '../src/App';
+import { RiskDomainBadge, SeverityBadge } from '../src/components/soc/Badges';
+import { computeLayeredPositions } from '../src/components/soc/graphLayout';
+import { MarkdownPanel } from '../src/components/soc/MarkdownPanel';
+import { EmptyState } from '../src/components/ui/EmptyState';
+import { Segmented } from '../src/components/ui/Segmented';
+import { BATCH_MODE_LABELS, BATCH_STATUS_META } from '../src/lib/batch';
+import { classifyHighlight, splitHighlights } from '../src/lib/evidence';
+import { filenameFromDisposition } from '../src/lib/export';
+import {
+  escapeHtml,
+  formatBytes,
+  formatCount,
+  formatDuration,
+  formatSecondsText,
+  formatUtcCompact,
+  formatUtcFull,
+  parseUtc,
+  truncateMiddle,
+} from '../src/lib/format';
+import {
+  buildResourceOption,
+  buildSourceOption,
+  buildTimelineOption,
+  toTimelineRows,
+} from '../src/pages/dashboard/chartOptions';
+import { CHART_COLORS, chartTooltipRow, withAlpha } from '../src/theme/chart';
+
+test('parseUtc treats naive ISO timestamps consistently as UTC', () => {
+  const withZ = parseUtc('2026-12-01T02:14:03Z');
+  const naive = parseUtc('2026-12-01T02:14:03');
+  assert.ok(withZ && naive);
+  assert.equal(naive.getTime(), withZ.getTime());
+  assert.equal(formatUtcFull('2026-12-01T02:14:03'), '2026-12-01 02:14:03');
+  assert.equal(formatUtcCompact('2026-12-01T02:14:03Z'), '12-01 02:14:03');
+  assert.equal(parseUtc('not-a-date'), null);
+  assert.equal(formatUtcFull('not-a-date'), 'not-a-date');
+});
+
+test('format helpers handle counts, bytes, duration, seconds, truncation and HTML escaping', () => {
+  assert.equal(formatCount(12345), '12,345');
+  assert.equal(formatCount(Number.NaN), '0');
+  assert.equal(formatBytes(512), '512 B');
+  assert.equal(formatBytes(2048), '2.0 KB');
+  assert.equal(formatDuration('bad', '2026-12-01T02:14:43Z'), '—');
+  assert.equal(formatDuration('2026-12-01T02:14:03Z', '2026-12-01T02:14:43Z'), '40 秒');
+  assert.equal(formatDuration('2026-12-01T02:14:03Z', '2026-12-01T02:17:31Z'), '3 分 28 秒');
+  assert.equal(formatDuration('2026-12-01T02:00:00Z', '2026-12-01T04:05:00Z'), '2 小时 5 分');
+  assert.equal(formatSecondsText(45), '45 秒');
+  assert.equal(formatSecondsText(125), '2 分 5 秒');
+  assert.equal(
+    truncateMiddle('/home/alice/Documents/very_long_secret_file_2026.txt', 24),
+    '/home/alic…file_2026.txt',
+  );
+  assert.equal(
+    escapeHtml('<script>"x"&\'y\'</script>'),
+    '&lt;script&gt;&quot;x&quot;&amp;&#39;y&#39;&lt;/script&gt;',
+  );
+});
+
+test('classifyHighlight and splitHighlights distinguish commands, paths, IPs and actors without overlap', () => {
+  assert.equal(classifyHighlight('185.220.101.45'), 'ip');
+  assert.equal(classifyHighlight('/etc/shadow'), 'path');
+  assert.equal(classifyHighlight('/usr/bin/cat /etc/shadow'), 'command');
+  assert.equal(classifyHighlight('alice'), 'actor');
+
+  const segments = splitHighlights('alice ran /usr/bin/cat /etc/shadow from 185.220.101.45', [
+    'cat',
+    '/usr/bin/cat /etc/shadow',
+    'alice',
+    '185.220.101.45',
+  ]);
+  const highlighted = segments.filter((s) => s.kind !== null);
+  assert.equal(highlighted.length, 3);
+  assert.deepEqual(
+    highlighted.map((s) => [s.text, s.kind]),
+    [
+      ['alice', 'actor'],
+      ['/usr/bin/cat /etc/shadow', 'command'],
+      ['185.220.101.45', 'ip'],
+    ],
+  );
+});
+
+test('toTimelineRows preserves contiguous streams and anchors multi-day idle gaps to zero', () => {
+  assert.deepEqual(toTimelineRows([]), []);
+
+  const single = toTimelineRows([{ timestamp: '2026-12-01T02:14:00Z', security: 4, privacy: 2 }]);
+  assert.equal(single.length, 3);
+  assert.equal(single[0]?.security, 0);
+  assert.equal(single[1]?.security, 4);
+  assert.equal(single[2]?.security, 0);
+
+  const contiguous = toTimelineRows([
+    { timestamp: '2026-12-01T02:00:00Z', security: 2, privacy: 1 },
+    { timestamp: '2026-12-01T02:05:00Z', security: 5, privacy: 3 },
+  ]);
+  assert.equal(contiguous.length, 2);
+
+  const crossDay = toTimelineRows([
+    { timestamp: '2026-12-01T02:14:00Z', security: 3, privacy: 3 },
+    { timestamp: '2026-12-02T02:30:00Z', security: 1, privacy: 7 },
+  ]);
+  assert.ok(crossDay.length >= 5);
+  assert.equal(crossDay[0]?.security, 0);
+  assert.equal(crossDay[0]?.privacy, 0);
+  const zeroMid = crossDay.slice(1, -1).filter((r) => r.security === 0 && r.privacy === 0);
+  assert.ok(zeroMid.length >= 2);
+  assert.equal(crossDay[crossDay.length - 1]?.security, 0);
+  assert.equal(crossDay[crossDay.length - 1]?.privacy, 0);
+});
+
+test('computeLayeredPositions dynamically expands vertical spacing and handles compact node graphs', () => {
+  assert.equal(computeLayeredPositions([]).size, 0);
+
+  const twoCols = computeLayeredPositions([
+    { id: 'ip:1', name: '1.1.1.1', category: 'ip', value: 1, risk_domain: 'security', event_ids: [] },
+    { id: 'file:1', name: '/etc/shadow', category: 'file', value: 1, risk_domain: 'privacy', event_ids: [] },
+  ]);
+  assert.ok(twoCols.get('ip:1')!.x < twoCols.get('file:1')!.x);
+
+  const crowdedNodes = [
+    { id: 'ip:1', name: '185.220.101.45', category: 'ip' as const, value: 5, risk_domain: 'security' as const, event_ids: [] },
+    { id: 'user:alice', name: 'alice', category: 'user' as const, value: 4, risk_domain: 'security' as const, event_ids: [] },
+    { id: 'proc:py', name: 'python3', category: 'process' as const, value: 6, risk_domain: 'privacy' as const, event_ids: [] },
+    { id: 'device:cam', name: '/dev/video0', category: 'device' as const, value: 1, risk_domain: 'privacy' as const, event_ids: [] },
+    ...Array.from({ length: 6 }, (_, i) => ({
+      id: `file:${i}`,
+      name: `/home/alice/file_${i}.txt`,
+      category: 'file' as const,
+      value: 1,
+      risk_domain: 'privacy' as const,
+      event_ids: [],
+    })),
+  ];
+  const positions = computeLayeredPositions(crowdedNodes);
+  assert.equal(positions.size, crowdedNodes.length);
+  const fileYs = Array.from({ length: 6 }, (_, i) => positions.get(`file:${i}`)!.y).sort((a, b) => a - b);
+  for (let i = 1; i < fileYs.length; i += 1) {
+    assert.ok(fileYs[i] - fileYs[i - 1] >= 70, `file gap too tight: ${fileYs[i] - fileYs[i - 1]}`);
+  }
+});
+
+test('batch metadata mappings and report filename parsing stay consistent', () => {
+  assert.equal(BATCH_MODE_LABELS.upload, '上传');
+  assert.equal(BATCH_MODE_LABELS.replay, '回放');
+  assert.equal(BATCH_MODE_LABELS.push, '推送');
+  assert.equal(BATCH_STATUS_META.running.dot, 'bg-info');
+  assert.equal(BATCH_STATUS_META.completed.dot, 'bg-baseline');
+  assert.equal(BATCH_STATUS_META.failed.label, '失败');
+
+  assert.equal(
+    filenameFromDisposition("attachment; filename*=UTF-8''audit%20report%2001.html", {
+      incident_id: 'inc_1',
+      format: 'html',
+    }),
+    'audit report 01.html',
+  );
+  assert.equal(
+    filenameFromDisposition('attachment; filename="logsentinel.md"', {
+      batch_id: 'b_1',
+      format: 'markdown',
+    }),
+    'logsentinel.md',
+  );
+  assert.equal(
+    filenameFromDisposition(null, { batch_id: 'b_1', format: 'markdown' }),
+    'logsentinel-audit.md',
+  );
+});
+
+test('chart theme helpers and ECharts option builders produce structured tooltips cleanly', () => {
+  assert.equal(withAlpha('#F43F5E', 0.25), 'rgba(244, 63, 94, 0.25)');
+  const rowHtml = chartTooltipRow('安全威胁', '4', CHART_COLORS.security);
+  assert.ok(rowHtml.includes('安全威胁'));
+  assert.ok(rowHtml.includes('tabular-nums'));
+
+  assert.equal(buildTimelineOption([]), null);
+  const timelineOpt = buildTimelineOption(
+    toTimelineRows([
+      { timestamp: '2026-12-01T02:14:00Z', security: 3, privacy: 1 },
+      { timestamp: '2026-12-01T02:16:00Z', security: 2, privacy: 4 },
+    ]),
+  );
+  assert.ok(timelineOpt && Array.isArray(timelineOpt.series) && timelineOpt.series.length === 2);
+
+  assert.equal(buildSourceOption([], 0), null);
+  const sourceOpt = buildSourceOption([{ source_type: 'auth', count: 280, ratio: 0.456 }], 614);
+  assert.ok(sourceOpt && Array.isArray(sourceOpt.series) && sourceOpt.series.length === 1);
+
+  assert.equal(buildResourceOption([]), null);
+  const resOpt = buildResourceOption([
+    { resource_target: '/etc/shadow', resource_type: 'file', risk_domain: 'privacy', count: 3 },
+  ]);
+  assert.ok(resOpt && Array.isArray(resOpt.series) && resOpt.series.length === 1);
+});
+
+test('React UI components render accessible markup, GFM tables, and safe links', () => {
+  const segHtml = renderToStaticMarkup(
+    createElement(Segmented<'time' | 'line'>, {
+      label: '排序',
+      compactLabelOnMobile: true,
+      value: 'time',
+      loadingValue: 'line',
+      onChange: () => {},
+      options: [
+        { value: 'time', label: '时间序' },
+        { value: 'line', label: '行号序' },
+      ],
+    }),
+  );
+  assert.ok(segHtml.includes('role="group"'));
+  assert.ok(segHtml.includes('aria-pressed="true"'));
+  assert.ok(segHtml.includes('sr-only sm:not-sr-only'));
+  assert.ok(segHtml.includes('animate-spin'));
+
+  const emptyHtml = renderToStaticMarkup(
+    createElement(EmptyState, { title: '暂无事件', description: '请先运行回放' }),
+  );
+  assert.ok(emptyHtml.includes('暂无事件'));
+  assert.ok(emptyHtml.includes('请先运行回放'));
+
+  const badgeHtml = renderToStaticMarkup(
+    createElement(
+      'div',
+      null,
+      createElement(SeverityBadge, { severity: 'critical' }),
+      createElement(RiskDomainBadge, { riskDomain: 'privacy' }),
+    ),
+  );
+  assert.ok(badgeHtml.includes('text-fg-critical'));
+  assert.ok(badgeHtml.includes('text-fg-sensitive'));
+
+  const mdHtml = renderToStaticMarkup(
+    createElement(MarkdownPanel, {
+      markdown: [
+        '| 阶段 | 首次出现 | 链接 |',
+        '| --- | --- | --- |',
+        '| 初始访问 | 2026-12-01T02:14:03 | [bad](javascript:alert(1)) |',
+      ].join('\n'),
+    }),
+  );
+  assert.ok(mdHtml.includes('whitespace-nowrap font-medium text-ink'));
+  assert.ok(mdHtml.includes('mono whitespace-nowrap text-[11px] text-ink-muted'));
+  assert.ok(!mdHtml.includes('<a '), 'javascript: links must render as plain text, not anchors');
+
+  const safeLinkHtml = renderToStaticMarkup(
+    createElement(MarkdownPanel, { markdown: '[docs](https://logsentinel.local/runbook)' }),
+  );
+  assert.ok(safeLinkHtml.includes('href="https://logsentinel.local/runbook"'));
+  assert.ok(safeLinkHtml.includes('rel="noreferrer noopener"'));
+
+  const boundaryState = RouteErrorBoundary.getDerivedStateFromError(new Error('渲染故障模拟'));
+  assert.equal(boundaryState.error?.message, '渲染故障模拟');
+  const boundaryOkHtml = renderToStaticMarkup(
+    createElement(RouteErrorBoundary, null, createElement('span', null, 'healthy')),
+  );
+  assert.ok(boundaryOkHtml.includes('healthy'));
+});

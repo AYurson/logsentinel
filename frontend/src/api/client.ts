@@ -14,7 +14,6 @@ import type {
   AlertQuery,
   BatchSummary,
   DashboardOverview,
-  HealthResponse,
   Incident,
   IncidentAnalysis,
   IncidentDetail,
@@ -187,10 +186,6 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 /* 7.4 / 8 系统健康与能力                                               */
 /* ------------------------------------------------------------------ */
 
-export function getHealth(): Promise<HealthResponse> {
-  return request<HealthResponse>('/health');
-}
-
 export function getCapabilities(): Promise<SystemCapabilities> {
   return request<SystemCapabilities>('/system/capabilities');
 }
@@ -271,10 +266,6 @@ export function listScenarios(): Promise<ScenarioManifest[]> {
 
 export function startReplay(payload: ReplayStartRequest): Promise<ReplaySession> {
   return request<ReplaySession>('/replay/start', { method: 'POST', json: payload });
-}
-
-export function getReplaySession(sessionId: string): Promise<ReplaySession> {
-  return request<ReplaySession>(`/replay/${encodeURIComponent(sessionId)}`);
 }
 
 export function pauseReplay(sessionId: string): Promise<ReplaySession> {

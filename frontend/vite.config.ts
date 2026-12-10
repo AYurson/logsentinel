@@ -42,7 +42,10 @@ export default defineConfig({
         // ECharts（含 zrender）体积较大且更新频率低，单独拆包避免首屏脚本膨胀；
         // React 及其路由依赖归为同一分包，保证路由切换时不会重复加载运行时。
         manualChunks(id) {
-          if (id.includes('node_modules/echarts') || id.includes('node_modules/zrender')) {
+          if (id.includes('node_modules/zrender')) {
+            return 'zrender';
+          }
+          if (id.includes('node_modules/echarts')) {
             return 'echarts';
           }
           if (

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { cx } from '../../lib/format';
 
 /* ------------------------------------------------------------------ */
 /* 零依赖 Markdown 渲染                                                 */
@@ -6,16 +7,10 @@ import type { ReactNode } from 'react';
 
 /*
  * 只覆盖研判报告实际会用到的语法：## / ### 标题、有序与无序列表（含缩进嵌套）、
- * **粗体**、*斜体*、`行内代码`、> 引用、水平分割线与 ``` 代码块。
+ * **粗体**、*斜体*、`行内代码`、> 引用、水平分割线、GFM 管道表格与 ``` 代码块。
  * 不引入任何 Markdown 库，也不使用 dangerouslySetInnerHTML：
  * 所有文本都经由 React 文本节点输出，后端返回的 Markdown 无法注入标签。
  */
-
-type ClassValue = string | false | null | undefined;
-
-function cx(...parts: ClassValue[]): string {
-  return parts.filter((part): part is string => typeof part === 'string' && part.length > 0).join(' ');
-}
 
 /* ------------------------------------------------------------------ */
 /* 块级解析                                                             */
@@ -386,14 +381,22 @@ function renderBlock(block: Block, index: number): ReactNode {
                   key={`${key}-r-${rowIndex}`}
                   className="transition-colors hover:bg-surface-raised/40"
                 >
-                  {block.headers.map((_, colIndex) => (
-                    <td
-                      key={`${key}-r-${rowIndex}-c-${colIndex}`}
-                      className="px-3 py-2 align-top text-[12px] leading-relaxed text-ink/90"
-                    >
-                      {renderInline(row[colIndex] ?? '', `${key}-r-${rowIndex}-c-${colIndex}`)}
-                    </td>
-                  ))}
+                  {block.headers.map((_, colIndex) => {
+                    const cellText = row[colIndex] ?? '';
+                    const isIsoTimestamp = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2})?/.test(cellText.trim());
+                    return (
+                      <td
+                        key={`${key}-r-${rowIndex}-c-${colIndex}`}
+                        className={cx(
+                          'px-3 py-2 align-top text-[12px] leading-relaxed text-ink/90',
+                          colIndex === 0 && 'whitespace-nowrap font-medium text-ink',
+                          isIsoTimestamp && 'mono whitespace-nowrap text-[11px] text-ink-muted',
+                        )}
+                      >
+                        {renderInline(cellText, `${key}-r-${rowIndex}-c-${colIndex}`)}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>
