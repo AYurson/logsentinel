@@ -269,7 +269,7 @@ export function LlmConfigModal() {
                 {config ? <LlmConfigSourceBadge source={config.source} /> : null}
               </div>
               <p className="panel-note">
-                兼容所有 OpenAI Chat Completions 接口，保存后持久化到本地 SQLite 并即时生效
+                OpenAI 兼容接口 · 保存后即时生效
               </p>
             </div>
           </div>

@@ -65,7 +65,7 @@ function DetailSkeleton() {
 }
 
 export function IncidentsPage() {
-  const { selectedBatchId, batches, capabilities, openLlmConfigModal, dataVersion, bumpDataVersion } =
+  const { selectedBatchId, batches, openLlmConfigModal, dataVersion, bumpDataVersion } =
     useSoc();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedId = searchParams.get('id');
@@ -540,7 +540,6 @@ export function IncidentsPage() {
                 generatedAt={activeAnalysis?.generated_at ?? null}
                 analyzing={analyzing}
                 error={analysisError}
-                llm={capabilities?.llm ?? null}
                 onAnalyze={handleAnalyze}
                 onOpenLlmConfig={openLlmConfigModal}
               />

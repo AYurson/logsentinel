@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -90,7 +90,7 @@ function actorSummary(event: NormalizedEvent): string {
 }
 
 export function LogsPage() {
-  const { selectedBatchId, batches, dataVersion } = useSoc();
+  const { selectedBatchId, dataVersion } = useSoc();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [keyword, setKeyword] = useState(() => searchParams.get('q') ?? '');
@@ -119,11 +119,6 @@ export function LogsPage() {
 
   const hasActiveFilters =
     committedKeyword.trim() !== '' || sourceType !== '' || riskDomain !== '' || action !== '';
-
-  const selectedBatch = useMemo(
-    () => batches.find((batch) => batch.batch_id === selectedBatchId) ?? null,
-    [batches, selectedBatchId],
-  );
 
   useEffect(() => {
     const next = keyword.trim();
@@ -230,12 +225,6 @@ export function LogsPage() {
     setPage(1);
   };
 
-  const scopeLabel = selectedBatch
-    ? `批次 ${selectedBatch.name}`
-    : selectedBatchId
-      ? `批次 ${selectedBatchId}`
-      : '全部批次';
-
   const showSkeleton = loading && !loadedOnce;
 
   const emptyContent = error && !loadedOnce ? (
@@ -265,7 +254,7 @@ export function LogsPage() {
   ) : (
     <EmptyState
       icon={<Inbox className="h-4 w-4 text-ink-faint" strokeWidth={1.5} aria-hidden="true" />}
-      title="暂无归一化事件"
+      title="暂无日志事件"
       description="前往日志接入与回放页上传日志或启动内置剧本生成事件。"
       action={
         <Link to="/ingest" className="btn btn-primary">
@@ -481,16 +470,12 @@ export function LogsPage() {
           </p>
         </div>
 
-        <p className="mt-2 text-[11px] text-ink-faint">
-          范围：{scopeLabel} · 关键字同时匹配原始日志、目标资源、用户、进程、主机与来源 IP
-        </p>
       </section>
 
-      <section className="panel flex min-w-0 flex-col" aria-label="归一化事件">
+      <section className="panel flex min-w-0 flex-col" aria-label="日志事件">
         <header className="panel-head">
           <div className="min-w-0">
-            <h2 className="panel-title">归一化事件</h2>
-            <p className="panel-note">点击任意行展开原始日志与 metadata 证据</p>
+            <h2 className="panel-title">日志事件</h2>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {refreshing ? (

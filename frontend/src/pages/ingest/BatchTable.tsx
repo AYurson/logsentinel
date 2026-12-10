@@ -133,9 +133,6 @@ export function BatchTable({
       <div className="panel-head">
         <div className="min-w-0">
           <h2 className="panel-title">历史分析批次</h2>
-          <p className="panel-note">
-            设为当前后，全站按该批次收窄口径；删除会连同其事件、告警与事件链一并清除
-          </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <button

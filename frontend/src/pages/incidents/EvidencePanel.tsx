@@ -98,7 +98,6 @@ export function EvidencePanel({
               {focus ? `已筛选 ${lines.length} / ${total} 行` : `共 ${total} 行`}
             </span>
           </div>
-          <p className="panel-note">等宽保留原始行，语义高亮命中的 IP / 路径 / 命令 / 主体</p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Segmented

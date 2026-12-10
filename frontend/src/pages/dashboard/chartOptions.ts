@@ -358,7 +358,7 @@ export function buildSourceOption(items: SourceShare[], total: number): EChartsO
     },
     title: {
       text: formatCount(total),
-      subtext: '归一化事件',
+      subtext: '日志事件',
       left: 'center',
       top: 'center',
       itemGap: 2,

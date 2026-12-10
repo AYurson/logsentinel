@@ -193,25 +193,11 @@ export function DashboardPage() {
     activeReplay != null && (activeReplay.status === 'running' || activeReplay.status === 'paused');
 
   const scope = useMemo(() => {
+    if (!selectedBatchId) return null;
     const batch = batches.find((item) => item.batch_id === selectedBatchId) ?? null;
-    if (!selectedBatchId) {
-      return {
-        label: '全局汇总',
-        detail: `${batches.length} 个批次`,
-        title: '统计全部历史批次',
-      };
-    }
-    if (!batch) {
-      return {
-        label: `批次 ${selectedBatchId.slice(0, 8)}`,
-        detail: '批次同步中',
-        title: selectedBatchId,
-      };
-    }
     return {
-      label: batch.name,
-      detail: `${batch.batch_id.slice(0, 8)} · 事件 ${formatCount(batch.total_events)} · 告警 ${formatCount(batch.total_alerts)}`,
-      title: `${batch.name}（${batch.batch_id}）`,
+      label: batch ? batch.name : `批次 ${selectedBatchId.slice(0, 8)}`,
+      title: batch ? `${batch.name}（${batch.batch_id}）` : selectedBatchId,
     };
   }, [batches, selectedBatchId]);
 
@@ -276,19 +262,16 @@ export function DashboardPage() {
   const securityAlerts = overview?.security_alerts ?? 0;
   const privacyAlerts = overview?.privacy_alerts ?? 0;
   const highSeverity = overview?.high_severity_incidents ?? 0;
-  const alertTotal = securityAlerts + privacyAlerts;
 
   return (
     <div className="space-y-3">
       <section className="panel">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="text-[11px] font-medium text-ink-faint">统计口径</span>
-            <span className="truncate text-[13px] font-medium text-ink" title={scope.title}>
-              {scope.label}
-            </span>
-            <span className="mono hidden text-[11px] text-ink-faint md:inline">{scope.detail}</span>
-            {selectedBatchId ? (
+          {scope ? (
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="truncate text-[13px] font-medium text-ink" title={scope.title}>
+                {scope.label}
+              </span>
               <button
                 type="button"
                 onClick={() => setSelectedBatchId(null)}
@@ -296,8 +279,8 @@ export function DashboardPage() {
               >
                 切回全局
               </button>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
 
           <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
             {refreshing ? (
@@ -407,7 +390,7 @@ export function DashboardPage() {
             <p className="mt-2 text-[12px] leading-relaxed text-ink-muted">
               {replayActive
                 ? '回放正在按时间流式写入日志，规则命中会经 SSE 实时推送；可前往日志接入与回放查看进度。'
-                : '当前统计口径下暂无归一化事件。可直接启动演示回放、上传离线日志或模拟 Android logcat 上报。'}
+                : '当前暂无日志数据。可直接启动演示回放、上传离线日志或模拟 Android logcat 上报。'}
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
               {replayActive ? (
@@ -462,11 +445,10 @@ export function DashboardPage() {
                   style={{ width: `${Math.max(0, Math.min(100, score))}%` }}
                 />
               </div>
-              <p className="mt-2 text-[11px] text-ink-faint">按告警与高危事件扣分</p>
             </KpiCard>
 
             <KpiCard
-              label="归一化事件总量"
+              label="日志事件总量"
               value={formatCount(overview?.total_events ?? 0)}
               unit="条"
               badge={<span className="chip">{overview?.source_distribution.length ?? 0} 个日志源</span>}
@@ -504,9 +486,7 @@ export function DashboardPage() {
                   高危事件 {formatCount(highSeverity)}
                 </span>
               }
-            >
-              <p className="text-[11px] text-ink-faint">爆破登录 · 提权 · 异常进程</p>
-            </KpiCard>
+            />
 
             <KpiCard
               label="隐私侵犯告警"
@@ -518,9 +498,7 @@ export function DashboardPage() {
                   行为级采集
                 </span>
               }
-            >
-              <p className="text-[11px] text-ink-faint">凭证 / 文档 / 摄像头读取行为判定</p>
-            </KpiCard>
+            />
           </div>
 
           <div className="grid gap-3 xl:grid-cols-12">
@@ -528,11 +506,6 @@ export function DashboardPage() {
               <div className="panel-head">
                 <div className="min-w-0">
                   <h2 className="panel-title">双域风险趋势</h2>
-                  <p className="panel-note">
-                    {alertTotal > 0
-                      ? '按时间桶聚合命中告警数（UTC）'
-                      : '当前无告警，按风险事件计数（UTC）'}
-                  </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
                   <span className="flex items-center gap-1.5 text-[11px] text-ink-muted">
@@ -563,7 +536,8 @@ export function DashboardPage() {
                 <div className="min-w-0">
                   <h2 className="panel-title">实时告警流</h2>
                   <p className="panel-note">
-                    SSE 实时 {formatCount(liveCount)} 条 · 当前口径落库 {formatCount(alertsTotal)} 条
+                    共 {formatCount(alertsTotal)} 条
+                    {liveCount > 0 ? ` · 实时 +${formatCount(liveCount)}` : ''}
                   </p>
                 </div>
                 <Link to="/incidents" className="shrink-0 text-[11px] text-info hover:underline">
@@ -635,7 +609,6 @@ export function DashboardPage() {
               <div className="panel-head">
                 <div className="min-w-0">
                   <h2 className="panel-title">Top 受访敏感资源</h2>
-                  <p className="panel-note">悬停查看完整路径与资源类型</p>
                 </div>
                 <div className="hidden shrink-0 items-center gap-2.5 text-[11px] text-ink-muted sm:flex">
                   <span className="flex items-center gap-1">
@@ -665,7 +638,6 @@ export function DashboardPage() {
               <div className="panel-head">
                 <div className="min-w-0">
                   <h2 className="panel-title">日志源占比</h2>
-                  <p className="panel-note">按归一化事件计数</p>
                 </div>
               </div>
               <div className="min-h-0 flex-1 px-3 pb-3">
@@ -705,7 +677,6 @@ export function DashboardPage() {
               <div className="panel-head">
                 <div className="min-w-0">
                   <h2 className="panel-title">Top 攻击源 IP</h2>
-                  <p className="panel-note">点击 IP 跳转原始日志检索</p>
                 </div>
                 <span className="mono shrink-0 text-[11px] text-ink-faint">
                   {(overview?.top_source_ips.length ?? 0) > 0

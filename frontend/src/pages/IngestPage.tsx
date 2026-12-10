@@ -316,9 +316,6 @@ export function IngestPage() {
           <div className="panel-head">
             <div className="min-w-0">
               <h2 className="panel-title">内置仿真剧本回放</h2>
-              <p className="panel-note">
-                流式写入三源日志并实时关联，启动后自动设为当前观察批次
-              </p>
             </div>
             <span className="mono shrink-0 text-[11px] text-ink-faint">
               {scenariosLoading ? '加载中…' : `${scenarios.length} 套剧本`}
@@ -390,9 +387,6 @@ export function IngestPage() {
             <div className="panel-head">
               <div className="min-w-0">
                 <h2 className="panel-title">离线日志上传</h2>
-                <p className="panel-note">
-                  支持 auth.log / syslog / audit.log / logcat 多文件一次导入
-                </p>
               </div>
             </div>
 
@@ -563,9 +557,6 @@ export function IngestPage() {
             <div className="panel-head">
               <div className="min-w-0">
                 <h2 className="panel-title">HTTP 标准上报 · 二期 Android 演示</h2>
-                <p className="panel-note">
-                  通过统一归一化契约实时接入 Android logcat 并命中后台隐私规则
-                </p>
               </div>
               <span className="chip shrink-0">POST /api/v1/ingest/push</span>
             </div>

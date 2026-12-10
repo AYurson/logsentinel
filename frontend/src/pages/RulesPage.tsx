@@ -321,7 +321,6 @@ export function RulesPage() {
         <header className="panel-head">
           <div className="min-w-0">
             <h2 className="panel-title">检测规则清单</h2>
-            <p className="panel-note">点击规则行或「调参」打开说明与在线阈值微调抽屉</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {refreshing ? (

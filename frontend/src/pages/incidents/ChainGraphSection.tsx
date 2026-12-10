@@ -34,7 +34,6 @@ export function ChainGraphSection({
         <div className="panel-head">
           <div className="min-w-0">
             <h3 className="panel-title">主体-资源关系图谱</h3>
-            <p className="panel-note">左 → 右展示 IP / 账号 / 进程 / 敏感资产关联路径</p>
           </div>
           <span className="chip shrink-0">
             {graph ? `${graph.nodes.length} 节点 · ${graph.links.length} 关系` : '—'}
@@ -61,7 +60,6 @@ export function ChainGraphSection({
         <div className="panel-head">
           <div className="min-w-0">
             <h3 className="panel-title">跨日志攻击链时间线</h3>
-            <p className="panel-note">点击任一步骤，下方证据区立即聚焦对应原始日志</p>
           </div>
           <span className="chip shrink-0">{detail.timeline.length} 步</span>
         </div>

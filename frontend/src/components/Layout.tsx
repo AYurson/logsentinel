@@ -25,7 +25,6 @@ import { ReplayControlBar } from './layout/ReplayControlBar';
 interface NavItem {
   to: string;
   label: string;
-  summary: string;
   icon: LucideIcon;
   end?: boolean;
 }
@@ -34,32 +33,27 @@ const NAV_ITEMS: NavItem[] = [
   {
     to: '/',
     label: '态势总览',
-    summary: '安全与隐私风险全景：风险评分、双域趋势与实时告警流',
     icon: LayoutDashboard,
     end: true,
   },
   {
     to: '/ingest',
     label: '日志接入与回放',
-    summary: '三套仿真剧本实时回放、离线文件上传与 HTTP 上报接入',
     icon: Play,
   },
   {
     to: '/incidents',
     label: '安全与隐私事件',
-    summary: '双域事件聚合、跨日志攻击链、关系图谱与研判处置',
     icon: ShieldAlert,
   },
   {
     to: '/logs',
     label: '原始日志检索',
-    summary: '归一化事件多条件检索，展开查看原始日志行与 metadata',
     icon: FileSearch,
   },
   {
     to: '/rules',
     label: '规则管理',
-    summary: '检测规则清单、在线启停与阈值 / 时间窗微调',
     icon: ListChecks,
   },
 ];
@@ -326,13 +320,6 @@ export function Layout() {
               <h1 className="shrink-0 whitespace-nowrap text-[14px] font-semibold tracking-tight text-ink sm:text-[16px]">
                 {current.label}
               </h1>
-              <span className="mono hidden shrink-0 text-[11px] text-ink-faint 2xl:inline">
-                {current.to}
-              </span>
-              <span className="hidden h-3.5 w-px shrink-0 bg-line xl:block" aria-hidden="true" />
-              <p className="hidden min-w-0 truncate text-[12px] text-ink-muted xl:block">
-                {current.summary}
-              </p>
             </div>
 
             <div className="flex shrink-0 items-center">
@@ -397,12 +384,6 @@ export function Layout() {
         <main className="mx-auto w-full max-w-[1680px] flex-1 px-3 py-4 sm:px-4 lg:px-6 lg:py-5">
           <Outlet />
         </main>
-
-        <footer className="mx-auto w-full max-w-[1680px] px-3 pb-4 sm:px-4 lg:px-6">
-          <p className="border-t border-line pt-3 text-[11px] text-ink-faint">
-            LogSentinel · 全部视图数据实时取自 /api/v1，实时推送走 SSE
-          </p>
-        </footer>
       </div>
 
       <LlmConfigModal />

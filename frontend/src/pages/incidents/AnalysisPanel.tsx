@@ -1,8 +1,8 @@
 import { AlertTriangle, Loader2, SlidersHorizontal, Sparkles } from 'lucide-react';
-import { AnalysisSourceBadge, llmCapabilityLabel } from '../../components/soc/Badges';
+import { AnalysisSourceBadge } from '../../components/soc/Badges';
 import { MarkdownPanel } from '../../components/soc/MarkdownPanel';
 import { formatUtcFull } from '../../lib/format';
-import type { AnalysisSource, LlmCapability } from '../../types/api';
+import type { AnalysisSource } from '../../types/api';
 
 export interface AnalysisPanelProps {
   markdown: string | null;
@@ -12,7 +12,6 @@ export interface AnalysisPanelProps {
   generatedAt: string | null;
   analyzing: boolean;
   error: string | null;
-  llm: LlmCapability | null;
   onAnalyze: () => void;
   onOpenLlmConfig: () => void;
 }
@@ -25,17 +24,9 @@ export function AnalysisPanel({
   generatedAt,
   analyzing,
   error,
-  llm,
   onAnalyze,
   onOpenLlmConfig,
 }: AnalysisPanelProps) {
-  const llmStatus = llmCapabilityLabel(llm);
-  const llmSummary = llm
-    ? llm.status === 'connected'
-      ? ` · ${llmStatus.label}（${llm.model}）`
-      : ` · ${llmStatus.label}`
-    : '';
-
   return (
     <section className="panel" aria-label="AI 与模板研判">
       <div className="panel-head flex-wrap">
@@ -49,9 +40,6 @@ export function AnalysisPanel({
               </span>
             ) : null}
           </div>
-          <p className="panel-note">
-            定性定级 / 链路复盘 / 影响评估 / 处置建议{llmSummary}
-          </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           <button
