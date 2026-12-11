@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -58,13 +59,43 @@ _KNOWN_PLATFORMS: tuple[str, ...] = ("linux", "android")
 # ---------------------------------------------------------------------------
 
 
-def _read_lines(upload: UploadFile) -> list[str]:
-    """把上传文件按 UTF-8 解码为行列表（非法字节替换而非抛错）。"""
+_GITHUB_RAW_LINES_MARKER = '"rawLines":['
+
+
+def _unwrap_github_html_lines(text: str, filename: str) -> list[str] | None:
+    """兼容直接保存自 GitHub 文件详情页的日志（内嵌 JSON ``rawLines`` 数组）。
+
+    若文件是 HTML 网页且内含 GitHub ``rawLines``，自动解包为真实日志行；
+    若是普通 HTML 网页而非日志，直接抛出 400 提示用户上传原始日志文本。
+    """
+    head = text.lstrip()[:64].lower()
+    if not (head.startswith("<!doctype html") or head.startswith("<html")):
+        return None
+    marker_idx = text.find(_GITHUB_RAW_LINES_MARKER)
+    if marker_idx != -1:
+        array_start = marker_idx + len(_GITHUB_RAW_LINES_MARKER) - 1
+        try:
+            decoded, _ = json.JSONDecoder().raw_decode(text, array_start)
+            if isinstance(decoded, list) and all(isinstance(item, str) for item in decoded):
+                return [item.rstrip("\r\n") for item in decoded]
+        except json.JSONDecodeError:
+            pass
+    raise HTTPException(
+        status_code=400,
+        detail=f"文件 {filename!r} 是 HTML 网页而非纯文本日志，请下载原始日志文件（Raw）后重新上传",
+    )
+
+
+def _read_lines(upload: UploadFile, filename: str = "upload.log") -> list[str]:
+    """把上传文件按 UTF-8 解码为行列表（非法字节替换而非抛错，并兼容 GitHub 网页包装）。"""
     raw = upload.file.read()
     if isinstance(raw, str):
         text = raw
     else:
         text = (raw or b"").decode("utf-8", errors="replace")
+    unwrapped = _unwrap_github_html_lines(text, filename)
+    if unwrapped is not None:
+        return unwrapped
     return text.splitlines()
 
 
@@ -159,7 +190,7 @@ def upload_logs(
 
     for upload in files:
         filename = Path(upload.filename or "upload.log").name
-        lines = _read_lines(upload)
+        lines = _read_lines(upload, filename)
         hint = _resolve_source_hint(registry, filename, lines, requested)
         parsed = _count_parsed(registry, hint, lines)
         file_results.append(
@@ -173,6 +204,13 @@ def upload_logs(
         )
         if lines:
             sources.append((hint, lines))
+
+    if (
+        platform_value == "linux"
+        and file_results
+        and all(item.source_type == "logcat" for item in file_results)
+    ):
+        platform_value = "android"
 
     pipeline = _build_pipeline(session, registry)
     display_name = (batch_name or "").strip() or file_results[0].filename

@@ -27,6 +27,12 @@ _LOGCAT_RE = re.compile(
     r"^(?P<month>\d{2})-(?P<day>\d{2})\s+(?P<time>\d{2}:\d{2}:\d{2})\.(?P<millis>\d{3,6})\s+"
     r"(?P<pid>\d+)\s+(?P<tid>\d+)\s+(?P<level>[VDIWEFA])\s+(?P<tag>.*?)\s*:\s?(?P<message>.*)$"
 )
+#: Android 应用管道分隔日志：``20171223-22:15:29:606|Step_LSC|30002312|onStandStepChanged 3579``
+_PIPE_APP_LOG_RE = re.compile(
+    r"^(?P<year>\d{4})(?P<month>\d{2})(?P<day>\d{2})-"
+    r"(?P<time>\d{2}:\d{2}:\d{2}):(?P<millis>\d{1,6})\|"
+    r"(?P<tag>[^|]+)\|(?P<pid>\d+)\|(?P<message>.*)$"
+)
 #: ``--------- beginning of main``
 _BEGINNING_RE = re.compile(r"^-{2,}\s*beginning of\b")
 #: 无头部（仅 ``TAG: message`` 片段）时的兜底形状，仅对已知标签生效，避免把杂行当事件。
@@ -60,7 +66,11 @@ class AndroidLogcatParser(BaseLogParser):
         lines = self._sample_lines(sample_lines)
         if not lines:
             return 0.0
-        matches = sum(1 for line in lines if _LOGCAT_RE.match(line.strip()))
+        matches = sum(
+            1
+            for line in lines
+            if _LOGCAT_RE.match(line.strip()) or _PIPE_APP_LOG_RE.match(line.strip())
+        )
         markers = sum(1 for line in lines if _BEGINNING_RE.match(line.strip()))
         if matches == 0 and markers == 0:
             return 0.0
@@ -75,11 +85,17 @@ class AndroidLogcatParser(BaseLogParser):
                 continue
 
             match = _LOGCAT_RE.match(stripped)
+            pipe_match = _PIPE_APP_LOG_RE.match(stripped) if match is None else None
             if match is not None:
                 timestamp = _logcat_timestamp(match, context)
                 pid: int | None = int(match.group("pid"))
                 tag = match.group("tag").strip()
                 message = match.group("message").strip()
+            elif pipe_match is not None:
+                timestamp = _pipe_app_timestamp(pipe_match)
+                pid = int(pipe_match.group("pid"))
+                tag = pipe_match.group("tag").strip()
+                message = pipe_match.group("message").strip()
             else:
                 fragment = _FRAGMENT_RE.match(stripped)
                 if fragment is None or fragment.group("tag").strip() not in _FRAGMENT_TAGS:
@@ -146,6 +162,22 @@ def _logcat_timestamp(match: re.Match[str], context: ParseContext) -> datetime:
     micros = int((match.group("millis") or "0")[:6].ljust(6, "0"))
     return datetime(
         context.default_year,
+        int(match.group("month")),
+        int(match.group("day")),
+        hour,
+        minute,
+        second,
+        micros,
+        tzinfo=timezone.utc,
+    )
+
+
+def _pipe_app_timestamp(match: re.Match[str]) -> datetime:
+    hour, minute, second = (int(part) for part in match.group("time").split(":"))
+    raw_ms = match.group("millis") or "0"
+    micros = int(raw_ms.zfill(3)[:6].ljust(6, "0"))
+    return datetime(
+        int(match.group("year")),
         int(match.group("month")),
         int(match.group("day")),
         hour,

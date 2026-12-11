@@ -31,6 +31,10 @@ _FAILED_PASSWORD_RE = re.compile(
     r"Failed password for (?:invalid user )?(?P<user>\S+)"
     r" from (?P<ip>[0-9A-Fa-f.:]+) port (?P<port>\d+)"
 )
+#: ``sshd(pam_unix)[19939]: authentication failure; logname= uid=0 ... rhost=218.188.2.4 [user=root]``
+_PAM_AUTH_FAIL_RE = re.compile(
+    r"authentication failure;.*?\brhost=(?P<rhost>\S+)(?:.*?\buser=(?P<user>\S+))?"
+)
 _ACCEPTED_RE = re.compile(
     r"Accepted (?P<method>\S+) for (?P<user>\S+) from (?P<ip>[0-9A-Fa-f.:]+) port (?P<port>\d+)"
 )
@@ -171,6 +175,21 @@ class AuthLogParser(BaseLogParser):
                 "resource_type": ResourceType.account,
                 "resource_target": user,
                 "metadata": {"auth_method": "password", "port": int(failed.group("port"))},
+            }
+
+        pam_failed = _PAM_AUTH_FAIL_RE.search(message)
+        if pam_failed is not None:
+            user = pam_failed.group("user") or "unknown"
+            return {
+                "action": ActionType.auth_failed,
+                "outcome": OutcomeType.failure,
+                "risk_domain": RiskDomain.security,
+                "actor_user": user,
+                "actor_process": program or "sshd",
+                "source_ip": pam_failed.group("rhost"),
+                "resource_type": ResourceType.account,
+                "resource_target": user,
+                "metadata": {"auth_method": "pam"},
             }
 
         accepted = _ACCEPTED_RE.search(message)

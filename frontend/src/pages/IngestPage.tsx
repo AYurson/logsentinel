@@ -30,10 +30,22 @@ const SOURCE_MODES: readonly { value: string; label: string }[] = [
 
 function inferPlatform(sourceMode: string, files: File[]): Platform {
   if (sourceMode === 'logcat') return 'android';
-  if (sourceMode === 'auto' && files.length > 0 && files.every((file) => /logcat/i.test(file.name))) {
+  if (
+    sourceMode === 'auto' &&
+    files.length > 0 &&
+    files.every((file) => /logcat|android|healthapp/i.test(file.name))
+  ) {
     return 'android';
   }
   return 'linux';
+}
+
+/** 合并并去重新选中的文件（调用方必须先同步快照 FileList，避免清空 input 后列表被浏览器同步清空）。 */
+export function mergeSelectedFiles(current: readonly File[], incoming: readonly File[]): File[] {
+  if (incoming.length === 0) return [...current];
+  const seen = new Set(current.map((file) => `${file.name}:${file.size}`));
+  const additions = incoming.filter((file) => !seen.has(`${file.name}:${file.size}`));
+  return additions.length === 0 ? [...current] : [...current, ...additions];
 }
 
 export function IngestPage() {
@@ -133,25 +145,27 @@ export function IngestPage() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadResult, setUploadResult] = useState<IngestUploadResult | null>(null);
 
-  const mergeFiles = (incoming: FileList | null) => {
+  const mergeFiles = (incoming: FileList | readonly File[] | null) => {
     if (!incoming || incoming.length === 0) return;
+    // 关键修复：event.target.files 是实时 FileList，必须在清空 input.value 之前同步拷贝为静态数组，
+    // 否则 React 18 批处理延迟执行 setFiles 回调时，FileList 已被浏览器清空为 []。
+    const snapshot = Array.from(incoming);
     setUploadError(null);
-    setFiles((current) => {
-      const seen = new Set(current.map((file) => `${file.name}:${file.size}`));
-      const additions = Array.from(incoming).filter((file) => !seen.has(`${file.name}:${file.size}`));
-      return [...current, ...additions];
-    });
+    setUploadResult(null);
+    setFiles((current) => mergeSelectedFiles(current, snapshot));
   };
 
   const handleFileInput = (event: ChangeEvent<HTMLInputElement>) => {
-    mergeFiles(event.target.files);
+    const picked = event.target.files ? Array.from(event.target.files) : [];
+    mergeFiles(picked);
     event.target.value = '';
   };
 
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDragging(false);
-    mergeFiles(event.dataTransfer.files);
+    const dropped = event.dataTransfer.files ? Array.from(event.dataTransfer.files) : [];
+    mergeFiles(dropped);
   };
 
   const openFileDialog = () => fileInputRef.current?.click();
@@ -287,7 +301,6 @@ export function IngestPage() {
             ref={fileInputRef}
             type="file"
             multiple
-            accept=".log,.txt,text/plain"
             className="hidden"
             onChange={handleFileInput}
           />
@@ -390,7 +403,10 @@ export function IngestPage() {
           </div>
 
           {uploadError ? (
-            <p role="alert" className="text-[11px] text-fg-critical">
+            <p
+              role="alert"
+              className="rounded-md border border-security-critical/40 bg-security-critical/10 px-3 py-2 text-[12px] text-fg-critical"
+            >
               {uploadError}
             </p>
           ) : null}
@@ -398,7 +414,9 @@ export function IngestPage() {
           {uploadResult ? (
             <div className="rounded-md border border-line bg-canvas p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
-                <span className="font-medium text-ink">导入与分析完成</span>
+                <span className="font-medium text-ink">
+                  {uploadResult.total_events > 0 ? '导入与分析完成' : '文件已上传，但未解析出日志事件'}
+                </span>
                 <span className="mono text-[11px] text-ink-faint">
                   事件 {formatCount(uploadResult.total_events)} · 告警{' '}
                   {formatCount(uploadResult.total_alerts)} · 事件链{' '}

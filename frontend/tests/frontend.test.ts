@@ -12,6 +12,7 @@ import { EmptyState } from '../src/components/ui/EmptyState';
 import { Segmented } from '../src/components/ui/Segmented';
 import { AnalysisPanel } from '../src/pages/incidents/AnalysisPanel';
 import { parseLlmTimeoutInput } from '../src/components/LlmConfigModal';
+import { mergeSelectedFiles } from '../src/pages/IngestPage';
 import { BATCH_MODE_LABELS, BATCH_STATUS_META } from '../src/lib/batch';
 import { classifyHighlight, splitHighlights } from '../src/lib/evidence';
 import { filenameFromDisposition } from '../src/lib/export';
@@ -443,6 +444,15 @@ test('React UI components render accessible markup, GFM tables, and safe links',
   assert.equal(parseLlmTimeoutInput('1'), 3);
   assert.equal(parseLlmTimeoutInput('999'), 300);
   assert.equal(parseLlmTimeoutInput('120'), 120);
+
+  const f1 = new File(['line1\n'], 'Linux_2k.log', { type: 'text/plain' });
+  const f2 = new File(['line2\n'], 'Android_2k.log', { type: 'text/plain' });
+  const f1Dup = new File(['line1\n'], 'Linux_2k.log', { type: 'text/plain' });
+  const merged = mergeSelectedFiles([f1], [f1Dup, f2]);
+  assert.deepEqual(
+    merged.map((f) => f.name),
+    ['Linux_2k.log', 'Android_2k.log'],
+  );
 });
 
 type Rgb = [number, number, number];
