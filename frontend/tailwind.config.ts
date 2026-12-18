@@ -5,7 +5,7 @@ import type { Config } from 'tailwindcss';
  *
  * 所有颜色通过 CSS 变量（RGB 三元组）注入，使 Tailwind 的透明度修饰符
  * （如 `bg-surface/60`、`border-security-critical/40`）在深浅两套主题下都成立。
- * 深色文字与线条叠加各自的基础透明度；浅色变量为高对比瑞士印刷 / 墨水纸面风格。
+ * 深色文字与线条叠加各自的基础透明度；浅色变量为Fluent 云母与亚克力风格。
  */
 const token = (name: string) => `rgb(var(--c-${name}) / <alpha-value>)`;
 

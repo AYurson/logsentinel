@@ -7,7 +7,7 @@ import type { GraphNodeCategory, RiskDomain, SourceType } from '../types/api';
  * - `CHART_COLORS` / `SOURCE_COLORS` / `RISK_DOMAIN_CHART_COLORS` / `GRAPH_CATEGORY_VISUALS`
  *   始终指向深色基准，保持既有调用与导出向后兼容；
  * - 运行时请通过 `getChartColors(theme)` 等 getter 获取当前主题配色；
- * - 浅色主题采用高对比瑞士印刷 / 墨水纸面配色，严禁紫色与洋红。
+ * - 浅色主题采用 Fluent 配色，严禁紫色与洋红。
  */
 export interface ChartColors {
   security: string;
@@ -49,25 +49,25 @@ export const CHART_COLORS: ChartColors = {
   inkFaint: '#89898c',
 };
 
-/** 浅色高对比图表色：深绯红 / 琥珀橙 / 钴蓝 / 深青钢 / 森绿 / 印刷蓝，色相大间距且无紫洋红。 */
+/** 浅色图表色保持六位十六进制，供 withAlpha 使用。 */
 export const LIGHT_CHART_COLORS: ChartColors = {
-  security: '#C81E1E',
-  securityHigh: '#D97706',
-  privacy: '#1D4ED8',
-  privacyMagenta: '#0F5F73',
-  neutral: '#15803D',
-  info: '#035388',
-  caution: '#B59410',
-  edgeNeutral: '#52525B',
-  canvas: '#F4F4F0',
+  security: '#e81123',
+  securityHigh: '#d97706',
+  privacy: '#0078d4',
+  privacyMagenta: '#038387',
+  neutral: '#107c41',
+  info: '#0078d4',
+  caution: '#ffb900',
+  edgeNeutral: '#797775',
+  canvas: '#f3f2f1',
   surface: '#FFFFFF',
-  surfaceSunken: '#EAEAE4',
-  line: '#D4D4D8',
-  lineStrong: '#18181B',
-  ink: '#0A0A0C',
-  inkLabel: '#18181B',
-  inkMuted: '#3F3F46',
-  inkFaint: '#52525B',
+  surfaceSunken: '#edebe9',
+  line: '#e1dfdd',
+  lineStrong: '#d1d1d1',
+  ink: '#201f1e',
+  inkLabel: '#201f1e',
+  inkMuted: '#605e5c',
+  inkFaint: '#797775',
 };
 
 export function getChartColors(theme: ThemeMode = 'dark'): ChartColors {
@@ -82,16 +82,16 @@ export const SOURCE_COLORS: Record<SourceType, string> = {
   logcat: '#68b9a5',
 };
 
-/** 浅色日志源配色：深钢蓝 / 深青 / 岩灰 / 深松绿，白底上保持 AAA 级识别度。 */
+/** 浅色日志源配色：Fluent 蓝 / 青 / 石板灰 / 松绿。 */
 export const LIGHT_SOURCE_COLORS: Record<SourceType, string> = {
-  auth: '#1E4E79',
-  syslog: '#0F5F73',
-  auditd: '#3F4A5A',
-  logcat: '#2F6B52',
+  auth: '#0078d4',
+  syslog: '#038387',
+  auditd: '#697889',
+  logcat: '#107c41',
 };
 
 export const SOURCE_FALLBACK_COLOR = '#77777c';
-export const LIGHT_SOURCE_FALLBACK_COLOR = '#3F4A5A';
+export const LIGHT_SOURCE_FALLBACK_COLOR = '#697889';
 
 export function getSourceColors(theme: ThemeMode = 'dark'): Record<SourceType, string> {
   return theme === 'light' ? LIGHT_SOURCE_COLORS : SOURCE_COLORS;
@@ -122,9 +122,21 @@ export const CHART_MONO = 'JetBrains Mono, IBM Plex Mono, Menlo, Consolas, monos
 export const CHART_SANS =
   'Inter, HarmonyOS Sans SC, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, system-ui, sans-serif';
 
+const LIGHT_FONT = 'Segoe UI Variable, -apple-system, Segoe UI, PingFang SC, Microsoft YaHei, system-ui, sans-serif';
+
+export function lightChartMotion() {
+  return {
+    animation: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    animationDuration: 200,
+    animationDurationUpdate: 150,
+    animationEasing: 'cubicOut' as const,
+    animationEasingUpdate: 'cubicOut' as const,
+  };
+}
+
 export function chartFonts(theme: ThemeMode) {
   return theme === 'light'
-    ? { mono: CHART_MONO, sans: CHART_SANS }
+    ? { mono: LIGHT_FONT, sans: LIGHT_FONT }
     : {
         mono: 'SF Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
         sans: 'SF Pro Text, -apple-system, BlinkMacSystemFont, PingFang SC, Segoe UI, system-ui, sans-serif',
@@ -136,7 +148,13 @@ export function chartTooltipStyle(theme: ThemeMode) {
   return {
     borderColor: colors.lineStrong,
     ...(theme === 'light'
-      ? { backgroundColor: colors.surface, extraCssText: 'border-radius:4px;box-shadow:none;' }
+      ? {
+          backgroundColor: 'rgba(255,255,255,0.88)',
+          transitionDuration: 0,
+          extraCssText:
+            'backdrop-filter:blur(20px) saturate(140%);-webkit-backdrop-filter:blur(20px) saturate(140%);' +
+            'border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.12);font-variant-numeric:tabular-nums;',
+        }
       : {
           backgroundColor: 'rgba(44,44,46,0.80)',
           transitionDuration: 0,

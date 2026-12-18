@@ -8,6 +8,7 @@ import {
 } from '../../lib/format';
 import {
   chartFonts,
+  lightChartMotion,
   chartTooltipStyle,
   chartTooltipRow,
   getChartColors,
@@ -160,7 +161,7 @@ export function buildTimelineOption(
   const axisLineColor = theme === 'light' ? colors.lineStrong : colors.line;
   const span = rows[rows.length - 1].epoch - rows[0].epoch;
   const showSymbol = rows.length <= 24;
-  // 深色保留原有纵向渐变面积；浅色遵循「无渐变装饰」红线，使用纯色低透明度墨洗填充。
+  // 深色保留原有纵向渐变面积；浅色使用低透明度纯色填充。
   const area = (color: string) =>
     theme === 'light'
       ? { color: withAlpha(color, 0.1) }
@@ -179,9 +180,9 @@ export function buildTimelineOption(
         };
 
   return {
-    ...(theme === 'dark' && { animation: false }),
-    animationDuration: 250,
-    animationDurationUpdate: 250,
+    ...(theme === 'light'
+      ? lightChartMotion()
+      : { animation: false, animationDuration: 250, animationDurationUpdate: 250 }),
     grid: { top: 14, right: 16, bottom: 26, left: 36 },
     tooltip: {
       trigger: 'axis',
@@ -267,9 +268,9 @@ export function buildResourceOption(
   const axisLineColor = theme === 'light' ? colors.lineStrong : colors.line;
 
   return {
-    ...(theme === 'dark' && { animation: false }),
-    animationDuration: 250,
-    animationDurationUpdate: 250,
+    ...(theme === 'light'
+      ? lightChartMotion()
+      : { animation: false, animationDuration: 250, animationDurationUpdate: 250 }),
     grid: { top: 6, right: 36, bottom: 22, left: 6, containLabel: true },
     tooltip: {
       trigger: 'axis',
@@ -357,9 +358,9 @@ export function buildSourceOption(
   if (items.length === 0) return null;
   const colors = getChartColors(theme);
 
+  const motion = theme === 'light' ? lightChartMotion() : { animation: false, animationDuration: 250 };
   return {
-    ...(theme === 'dark' && { animation: false }),
-    animationDuration: 250,
+    ...motion,
     tooltip: {
       trigger: 'item',
       confine: true,
@@ -398,7 +399,7 @@ export function buildSourceOption(
         label: { show: false },
         labelLine: { show: false },
         itemStyle: { borderColor: colors.surface, borderWidth: theme === 'light' ? 2 : 1 },
-        emphasis: theme === 'light' ? { scaleSize: 4 } : { scale: false },
+        emphasis: motion.animation ? { scaleSize: 4 } : { scale: false },
         data: items.map((item) => ({
           name: item.source_type,
           value: item.count,

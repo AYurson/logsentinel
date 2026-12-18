@@ -82,7 +82,7 @@ export function RuleRow({ rule, pending, selected, onToggle, onOpen }: RuleRowPr
       onClick={() => onOpen(rule.rule_id)}
       className={cx(
         'cursor-pointer transition-colors',
-        selected ? 'bg-surface-raised/70 dark:bg-info/[.18]' : 'hover:bg-surface-raised/40 dark:hover:bg-white/[.06]',
+        selected ? 'bg-surface-raised/70 row-selected dark:bg-info/[.18]' : 'hover:bg-surface-raised/40 dark:hover:bg-white/[.06]',
       )}
     >
       <td className="mono table-cell-nowrap text-[12px] text-ink">{rule.rule_id}</td>

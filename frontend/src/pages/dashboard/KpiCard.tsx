@@ -12,7 +12,7 @@ export interface KpiCardProps {
 
 export function KpiCard({ label, value, unit, valueClassName, badge, children }: KpiCardProps) {
   return (
-    <section className="panel flex flex-col gap-3 p-5">
+    <section className="kpi-card panel flex flex-col gap-3 p-5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[13px] font-medium text-ink-muted">{label}</h2>
         {badge}

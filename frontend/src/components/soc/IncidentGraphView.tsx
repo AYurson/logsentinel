@@ -4,6 +4,7 @@ import { RotateCcw, X } from 'lucide-react';
 import { cx, escapeHtml, truncateText } from '../../lib/format';
 import {
   chartFonts,
+  lightChartMotion,
   chartTooltipStyle,
   chartTooltipRow,
   getChartColors,
@@ -215,6 +216,9 @@ export function IncidentGraphView({
       );
     };
 
+    const motion = theme === 'light'
+      ? lightChartMotion()
+      : { animation: false, animationDuration: 260, animationDurationUpdate: 220 };
     return {
       tooltip: {
         trigger: 'item',
@@ -265,12 +269,10 @@ export function IncidentGraphView({
             padding: [2, 5],
           },
           lineStyle: { width: theme === 'light' ? 1.4 : 1, opacity: 0.68, curveness: 0.08 },
-          ...(theme === 'dark' && { animation: false }),
-          animationDuration: 260,
-          animationDurationUpdate: 220,
+          ...motion,
           emphasis: {
             focus: 'adjacency',
-            scale: theme === 'light' ? 1.08 : false,
+            scale: motion.animation ? 1.08 : false,
             itemStyle: { borderWidth: theme === 'light' ? 2.5 : 1 },
             label: { color: colors.ink, ...(theme === 'light' && { fontWeight: 600 }) },
             edgeLabel: { show: true, color: colors.ink },

@@ -389,7 +389,7 @@ export function RulesPage() {
                     key={rule.rule_id}
                     className={cx(
                       'space-y-2 p-3 transition-colors',
-                      rule.rule_id === selectedRuleId ? 'bg-surface-raised/60 dark:bg-info/[.18]' : 'hover:bg-surface-raised/30 dark:hover:bg-white/[.06]',
+                      rule.rule_id === selectedRuleId ? 'bg-surface-raised/60 row-selected dark:bg-info/[.18]' : 'hover:bg-surface-raised/30 dark:hover:bg-white/[.06]',
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">

@@ -8,7 +8,7 @@ export const DEFAULT_THEME: ThemeMode = 'dark';
 
 const THEME_COLOR: Record<ThemeMode, string> = {
   dark: '#1c1c1e',
-  light: '#F4F4F0',
+  light: '#f3f2f1',
 };
 
 interface ThemeContextValue {

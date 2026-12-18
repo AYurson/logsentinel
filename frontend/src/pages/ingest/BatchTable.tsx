@@ -199,7 +199,7 @@ export function BatchTable({
                       key={batch.batch_id}
                       className={cx(
                         'border-b border-line transition-colors last:border-b-0',
-                        isSelected ? 'bg-surface-raised/40 dark:bg-info/[.18]' : 'hover:bg-surface-raised/30 dark:hover:bg-white/[.06]',
+                        isSelected ? 'bg-surface-raised/40 row-selected dark:bg-info/[.18]' : 'hover:bg-surface-raised/30 dark:hover:bg-white/[.06]',
                       )}
                     >
                       <td className="table-cell max-w-[260px]">
@@ -258,7 +258,7 @@ export function BatchTable({
               return (
                 <li
                   key={batch.batch_id}
-                  className={cx('space-y-2 p-3', isSelected && 'bg-surface-raised/40')}
+                  className={cx('space-y-2 p-3', isSelected && 'bg-surface-raised/40 row-selected')}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">

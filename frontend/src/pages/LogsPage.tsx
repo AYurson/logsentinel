@@ -299,7 +299,7 @@ export function LogsPage() {
             onClick={() => toggleExpand(event.event_id)}
             className={cx(
               'cursor-pointer transition-colors',
-              expanded ? 'bg-surface-raised/70 dark:bg-info/[.18]' : 'hover:bg-surface-raised/40 dark:hover:bg-white/[.06]',
+              expanded ? 'bg-surface-raised/70 row-selected dark:bg-info/[.18]' : 'hover:bg-surface-raised/40 dark:hover:bg-white/[.06]',
             )}
           >
             <td className="w-8 px-2 py-2 text-center">
@@ -581,7 +581,7 @@ export function LogsPage() {
                       aria-expanded={expanded}
                       className={cx(
                         'block w-full space-y-1.5 px-3 py-2.5 text-left transition-colors',
-                        expanded ? 'bg-surface-raised/60 dark:bg-info/[.18]' : 'hover:bg-surface-raised/30 dark:hover:bg-white/[.06]',
+                        expanded ? 'bg-surface-raised/60 row-selected dark:bg-info/[.18]' : 'hover:bg-surface-raised/30 dark:hover:bg-white/[.06]',
                       )}
                     >
                       <div className="flex flex-wrap items-center gap-1.5">

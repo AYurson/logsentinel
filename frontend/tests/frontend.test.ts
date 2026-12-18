@@ -275,12 +275,12 @@ test('light theme palette is high-contrast, purple-free, and drives chart option
   const light = getChartColors('light');
   assert.notDeepEqual(light, dark);
   assert.equal(light.surface, '#FFFFFF');
-  assert.equal(light.ink, '#0A0A0C');
-  assert.equal(light.lineStrong, '#18181B');
-  assert.equal(light.security, '#C81E1E');
-  assert.equal(light.securityHigh, '#D97706');
-  assert.equal(light.privacy, '#1D4ED8');
-  assert.equal(light.neutral, '#15803D');
+  assert.equal(light.ink, '#201f1e');
+  assert.equal(light.lineStrong, '#d1d1d1');
+  assert.equal(light.security, '#e81123');
+  assert.equal(light.securityHigh, '#d97706');
+  assert.equal(light.privacy, '#0078d4');
+  assert.equal(light.neutral, '#107c41');
 
   const forbidden = ['#A855F7', '#EC4899', '#D8B4FE', '#C084FC', '#8B5CF6', '#F472B6'];
   const lightGraph = getGraphCategoryVisuals('light');
@@ -306,7 +306,7 @@ test('light theme palette is high-contrast, purple-free, and drives chart option
   assert.notDeepEqual(lightGraph, getGraphCategoryVisuals('dark'));
   assert.equal(lightGraph.ip.stroke, light.security);
   assert.equal(sourceColorOf('auth'), '#579deb');
-  assert.equal(sourceColorOf('auth', 'light'), '#1E4E79');
+  assert.equal(sourceColorOf('auth', 'light'), '#0078d4');
   assert.ok(chartTooltipRow('安全威胁', '4', light.security, 'light').includes(light.ink));
 
   const timeline = buildTimelineOption(
@@ -322,9 +322,9 @@ test('light theme palette is high-contrast, purple-free, and drives chart option
       areaStyle?: { color?: string | { type?: string } };
     }>;
   };
-  assert.equal(timeline.tooltip.backgroundColor, '#FFFFFF');
-  assert.equal(timeline.tooltip.borderColor, '#18181B');
-  assert.ok(timeline.tooltip.extraCssText?.includes('box-shadow:none'));
+  assert.equal(timeline.tooltip.backgroundColor, 'rgba(255,255,255,0.88)');
+  assert.equal(timeline.tooltip.borderColor, '#d1d1d1');
+  assert.ok(timeline.tooltip.extraCssText?.includes('box-shadow:0 8px 24px rgba(0,0,0,0.12)'));
   assert.equal(timeline.series[0]?.lineStyle?.color, light.security);
   assert.equal(timeline.series[1]?.lineStyle?.color, light.privacy);
   // 浅色面积填充为纯色墨洗（无渐变），深色仍保留原有纵向渐变。
@@ -344,8 +344,8 @@ test('light theme palette is high-contrast, purple-free, and drives chart option
     tooltip: { backgroundColor?: string; borderColor?: string };
     series: Array<{ data: Array<{ itemStyle: { color: string } }> }>;
   };
-  assert.equal(resource.tooltip.backgroundColor, '#FFFFFF');
-  assert.equal(resource.tooltip.borderColor, '#18181B');
+  assert.equal(resource.tooltip.backgroundColor, 'rgba(255,255,255,0.88)');
+  assert.equal(resource.tooltip.borderColor, '#d1d1d1');
   assert.equal(
     resource.series[0]?.data[0]?.itemStyle.color,
     getRiskDomainChartColors('light').privacy,
@@ -359,8 +359,8 @@ test('light theme palette is high-contrast, purple-free, and drives chart option
     tooltip: { backgroundColor?: string; borderColor?: string };
     series: Array<{ data: Array<{ itemStyle: { color: string } }> }>;
   };
-  assert.equal(source.tooltip.backgroundColor, '#FFFFFF');
-  assert.equal(source.tooltip.borderColor, '#18181B');
+  assert.equal(source.tooltip.backgroundColor, 'rgba(255,255,255,0.88)');
+  assert.equal(source.tooltip.borderColor, '#d1d1d1');
   assert.equal(source.series[0]?.data[0]?.itemStyle.color, sourceColorOf('auth', 'light'));
 
   const defaultSource = buildSourceOption(
