@@ -127,7 +127,7 @@ export function BatchSelector() {
       {open ? (
         <div
           ref={menuRef}
-          className="fixed inset-x-3 top-14 z-30 overflow-hidden rounded-md border border-line-strong bg-surface-raised sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-1 sm:w-[360px]"
+          className="batch-menu fixed inset-x-3 top-14 z-30 overflow-hidden rounded-md border border-line-strong bg-surface-raised sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-1 sm:w-[360px]"
           role="menu"
           aria-label="分析批次"
         >

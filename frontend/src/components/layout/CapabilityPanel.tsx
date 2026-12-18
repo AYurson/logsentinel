@@ -13,7 +13,7 @@ export function CapabilityPanel() {
       <button
         type="button"
         onClick={openLlmConfigModal}
-        className="group flex w-full items-center gap-2.5 rounded-lg border border-line bg-surface px-3 py-2.5 text-left transition-colors hover:border-line-strong hover:bg-surface-raised"
+        className="capability-row group flex w-full items-center gap-2.5 rounded-lg border border-line bg-surface px-3 py-2.5 text-left transition-colors hover:border-line-strong hover:bg-surface-raised"
         title="自定义 OpenAI 兼容 LLM 模型与 API Key"
       >
         <SlidersHorizontal

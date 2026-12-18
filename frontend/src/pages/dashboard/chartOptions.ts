@@ -7,7 +7,8 @@ import {
   truncateMiddle,
 } from '../../lib/format';
 import {
-  CHART_MONO,
+  chartFonts,
+  chartTooltipStyle,
   chartTooltipRow,
   getChartColors,
   getRiskDomainChartColors,
@@ -35,13 +36,6 @@ export interface TimelineRow {
 
 interface TooltipParam {
   dataIndex?: number;
-}
-
-/** 浅色 Tooltip 使用纯白纸面 + 墨黑细边，不叠加深色阴影；深色保持 ECharts 默认浮层观感。 */
-function tooltipThemeExtras(theme: ThemeMode): { extraCssText?: string } {
-  return theme === 'light'
-    ? { extraCssText: 'border-radius:4px;box-shadow:none;' }
-    : {};
 }
 
 function pad2(value: number): string {
@@ -185,18 +179,17 @@ export function buildTimelineOption(
         };
 
   return {
+    ...(theme === 'dark' && { animation: false }),
     animationDuration: 250,
     animationDurationUpdate: 250,
     grid: { top: 14, right: 16, bottom: 26, left: 36 },
     tooltip: {
       trigger: 'axis',
       confine: true,
-      backgroundColor: colors.surface,
-      borderColor: colors.lineStrong,
+      ...chartTooltipStyle(theme),
       borderWidth: 1,
       padding: [8, 10],
-      textStyle: { color: colors.ink, fontSize: 12, fontFamily: CHART_MONO },
-      ...tooltipThemeExtras(theme),
+      textStyle: { color: colors.ink, fontSize: 12, fontFamily: chartFonts(theme).mono },
       axisPointer: { type: 'line', lineStyle: { color: colors.lineStrong, width: 1 } },
       formatter: (params: unknown) => {
         const list = (Array.isArray(params) ? params : [params]) as TooltipParam[];
@@ -218,7 +211,7 @@ export function buildTimelineOption(
       splitLine: { show: false },
       axisLabel: {
         color: colors.inkFaint,
-        fontFamily: CHART_MONO,
+        fontFamily: chartFonts(theme).mono,
         fontSize: 11,
         hideOverlap: true,
         formatter: (value: number) => formatAxisTick(value, span),
@@ -230,7 +223,7 @@ export function buildTimelineOption(
       minInterval: 1,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: colors.inkFaint, fontFamily: CHART_MONO, fontSize: 11 },
+      axisLabel: { color: colors.inkFaint, fontFamily: chartFonts(theme).mono, fontSize: 11 },
       splitLine: { lineStyle: { color: colors.line, type: 'dashed' } },
     },
     series: [
@@ -240,6 +233,7 @@ export function buildTimelineOption(
         smooth: 0.08,
         showSymbol,
         symbol: 'circle',
+        ...(theme === 'dark' && { emphasis: { scale: false } }),
         symbolSize: 5,
         lineStyle: { color: colors.security, width: 1.75 },
         itemStyle: { color: colors.security, borderColor: colors.surface, borderWidth: 1 },
@@ -252,6 +246,7 @@ export function buildTimelineOption(
         smooth: 0.08,
         showSymbol,
         symbol: 'circle',
+        ...(theme === 'dark' && { emphasis: { scale: false } }),
         symbolSize: 5,
         lineStyle: { color: colors.privacy, width: 1.75 },
         itemStyle: { color: colors.privacy, borderColor: colors.surface, borderWidth: 1 },
@@ -272,18 +267,17 @@ export function buildResourceOption(
   const axisLineColor = theme === 'light' ? colors.lineStrong : colors.line;
 
   return {
+    ...(theme === 'dark' && { animation: false }),
     animationDuration: 250,
     animationDurationUpdate: 250,
     grid: { top: 6, right: 36, bottom: 22, left: 6, containLabel: true },
     tooltip: {
       trigger: 'axis',
       confine: true,
-      backgroundColor: colors.surface,
-      borderColor: colors.lineStrong,
+      ...chartTooltipStyle(theme),
       borderWidth: 1,
       padding: [8, 10],
-      textStyle: { color: colors.ink, fontSize: 12, fontFamily: CHART_MONO },
-      ...tooltipThemeExtras(theme),
+      textStyle: { color: colors.ink, fontSize: 12, fontFamily: chartFonts(theme).mono },
       axisPointer: { type: 'shadow', shadowStyle: { color: withAlpha(colors.inkMuted, 0.08) } },
       formatter: (params: unknown) => {
         const list = (Array.isArray(params) ? params : [params]) as TooltipParam[];
@@ -313,7 +307,7 @@ export function buildResourceOption(
       minInterval: 1,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: colors.inkFaint, fontFamily: CHART_MONO, fontSize: 11 },
+      axisLabel: { color: colors.inkFaint, fontFamily: chartFonts(theme).mono, fontSize: 11 },
       splitLine: { lineStyle: { color: colors.line, type: 'dashed' } },
     },
     yAxis: {
@@ -325,7 +319,7 @@ export function buildResourceOption(
       axisTick: { show: false },
       axisLabel: {
         color: colors.inkMuted,
-        fontFamily: CHART_MONO,
+        fontFamily: chartFonts(theme).mono,
         fontSize: 11,
       },
     },
@@ -346,7 +340,7 @@ export function buildResourceOption(
           position: 'right',
           distance: 6,
           color: colors.inkMuted,
-          fontFamily: CHART_MONO,
+          fontFamily: chartFonts(theme).mono,
           fontSize: 11,
           formatter: '{c}',
         },
@@ -364,16 +358,15 @@ export function buildSourceOption(
   const colors = getChartColors(theme);
 
   return {
+    ...(theme === 'dark' && { animation: false }),
     animationDuration: 250,
     tooltip: {
       trigger: 'item',
       confine: true,
-      backgroundColor: colors.surface,
-      borderColor: colors.lineStrong,
+      ...chartTooltipStyle(theme),
       borderWidth: 1,
       padding: [8, 10],
-      textStyle: { color: colors.ink, fontSize: 12, fontFamily: CHART_MONO },
-      ...tooltipThemeExtras(theme),
+      textStyle: { color: colors.ink, fontSize: 12, fontFamily: chartFonts(theme).mono },
       formatter: (params: unknown) => {
         const param = params as TooltipParam;
         const item = items[param.dataIndex ?? -1];
@@ -393,7 +386,7 @@ export function buildSourceOption(
       left: 'center',
       top: 'center',
       itemGap: 2,
-      textStyle: { color: colors.ink, fontFamily: CHART_MONO, fontSize: 20, fontWeight: 600 },
+      textStyle: { color: colors.ink, fontFamily: chartFonts(theme).mono, fontSize: 20, fontWeight: 600 },
       subtextStyle: { color: colors.inkFaint, fontSize: 11 },
     },
     series: [
@@ -404,8 +397,8 @@ export function buildSourceOption(
         center: ['50%', '50%'],
         label: { show: false },
         labelLine: { show: false },
-        itemStyle: { borderColor: colors.surface, borderWidth: 2 },
-        emphasis: { scaleSize: 4 },
+        itemStyle: { borderColor: colors.surface, borderWidth: theme === 'light' ? 2 : 1 },
+        emphasis: theme === 'light' ? { scaleSize: 4 } : { scale: false },
         data: items.map((item) => ({
           name: item.source_type,
           value: item.count,

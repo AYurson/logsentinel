@@ -47,7 +47,7 @@ export function Segmented<T extends string>({
         </span>
       ) : null}
       <div
-        className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-md border border-line bg-canvas p-0.5"
+        className="segmented inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-md border border-line bg-canvas p-0.5"
         role="group"
         aria-label={ariaLabel ?? (label ? `${label}筛选` : undefined)}
       >

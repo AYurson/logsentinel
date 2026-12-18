@@ -254,7 +254,7 @@ export function IngestPage() {
         {scenariosLoading ? (
           <div className="flex items-center justify-center gap-2.5 px-4 py-12">
             <span
-              className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-info"
+              className="h-4 w-4 animate-spin rounded-full border-2 dark:border border-line border-t-info"
               aria-hidden="true"
             />
             <span className="mono text-[11px] text-ink-faint">正在读取剧本清单…</span>
@@ -318,7 +318,7 @@ export function IngestPage() {
             className={cx(
               'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed px-4 py-10 text-center transition-colors',
               dragging
-                ? 'border-info bg-info/5'
+                ? 'border-info bg-info/5 dark:bg-info/[.08]'
                 : 'border-line-strong bg-canvas/60 hover:border-ink-faint',
             )}
           >

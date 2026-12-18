@@ -150,7 +150,7 @@ export function Layout() {
     .join(' · ');
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div className="app-shell min-h-screen bg-canvas text-ink">
       {mobileNavOpen ? (
         <div
           className="fixed inset-0 z-40 bg-black/60 lg:hidden"
@@ -228,7 +228,7 @@ export function Layout() {
         <CapabilityPanel />
       </aside>
 
-      <div className="flex min-h-screen flex-col lg:pl-56">
+      <div className="flex min-h-screen flex-col lg:pl-56 dark:lg:pl-[240px]">
         <div ref={headerStackRef} className="sticky top-0 z-10">
           <header className="app-header flex h-14 items-center justify-between gap-3 border-b border-line bg-canvas px-4 lg:px-8">
             <div className="flex min-w-0 items-center gap-2.5">
@@ -296,7 +296,7 @@ export function Layout() {
           <ReplayControlBar />
         </div>
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
+        <main className="mx-auto w-full max-w-[1440px] dark:max-w-[1280px] flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
           <Outlet />
         </main>
       </div>

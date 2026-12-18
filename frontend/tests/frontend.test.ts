@@ -246,6 +246,30 @@ test('chart theme helpers and ECharts option builders produce structured tooltip
   assert.ok(resOpt && Array.isArray(resOpt.series) && resOpt.series.length === 1);
 });
 
+test('dark chart and CSS colors avoid purple and magenta and produce valid glass tooltips', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');
+  const tokens = parseCssThemeTokens(css, "html[data-theme='dark']");
+  const palette = [
+    ...Object.values(tokens).map((rgb) => `rgb(${rgb.join(',')})`),
+    ...Object.values(CHART_COLORS),
+    ...Object.values(getSourceColors('dark')),
+    ...Object.values(getGraphCategoryVisuals('dark')).flatMap(({ stroke, fill }) => [stroke, fill]),
+  ];
+  for (const color of palette) {
+    const hue = hueOfCssColor(color);
+    assert.ok(hue === null || hue < 250 || hue > 340, color);
+    assert.doesNotMatch(color, /NaN/);
+  }
+  assert.equal(withAlpha(CHART_COLORS.security, 0.25), 'rgba(255, 69, 58, 0.25)');
+  assert.equal(withAlpha(CHART_COLORS.inkMuted, 0.08), 'rgba(175, 175, 177, 0.08)');
+  const timeline = buildTimelineOption(toTimelineRows([
+    { timestamp: '2026-12-01T02:14:00Z', security: 3, privacy: 1 },
+  ])) as { tooltip: { extraCssText: string }; series: Array<{ lineStyle: { color: string } }> };
+  assert.match(timeline.tooltip.extraCssText, /backdrop-filter:blur\(24px\)/);
+  assert.deepEqual(timeline.series.map((series) => series.lineStyle.color), ['#ff453a', '#5ac8fa']);
+  assert.doesNotMatch(JSON.stringify(timeline), /NaN/);
+});
+
 test('light theme palette is high-contrast, purple-free, and drives chart option colors', () => {
   const dark = getChartColors('dark');
   const light = getChartColors('light');
@@ -281,7 +305,7 @@ test('light theme palette is high-contrast, purple-free, and drives chart option
   }
   assert.notDeepEqual(lightGraph, getGraphCategoryVisuals('dark'));
   assert.equal(lightGraph.ip.stroke, light.security);
-  assert.equal(sourceColorOf('auth'), '#5A8AB5');
+  assert.equal(sourceColorOf('auth'), '#579deb');
   assert.equal(sourceColorOf('auth', 'light'), '#1E4E79');
   assert.ok(chartTooltipRow('安全威胁', '4', light.security, 'light').includes(light.ink));
 
@@ -343,7 +367,7 @@ test('light theme palette is high-contrast, purple-free, and drives chart option
     [{ source_type: 'auth', count: 280, ratio: 0.456 }],
     614,
   ) as { tooltip: { backgroundColor?: string } };
-  assert.equal(defaultSource.tooltip.backgroundColor, CHART_COLORS.surface);
+  assert.equal(defaultSource.tooltip.backgroundColor, 'rgba(44,44,46,0.80)');
 });
 
 test('React UI components render accessible markup, GFM tables, and safe links', () => {

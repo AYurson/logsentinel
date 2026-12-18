@@ -4,7 +4,7 @@
 
 /*
  * LogSentinel 双主题基础样式
- * - dark：保持原有低对比度克制 SOC 深灰视觉，变量值与旧色板逐值一致；
+ * - dark：三层中性灰与半透明浮层；
  * - light：高对比瑞士印刷 / 墨水纸面风格，纯白卡片、墨黑文字与锐利深边框。
  * 颜色一律通过 tailwind.config.ts 中的令牌使用；语义色只表达风险域、级别与状态。
  */
@@ -13,31 +13,43 @@
   :root,
   html[data-theme='dark'] {
     color-scheme: dark;
-    --header-h: 56px;
+    --header-h: 52px;
 
-    --c-canvas: 9 13 22;
-    --c-surface: 17 24 39;
-    --c-surface-sunken: 12 18 31;
-    --c-surface-raised: 22 31 49;
-    --c-line: 31 41 55;
-    --c-line-strong: 44 56 75;
-    --c-ink: 243 244 246;
-    --c-ink-muted: 156 163 175;
-    --c-ink-faint: 124 135 153;
-    --c-security-critical: 244 63 94;
-    --c-security-high: 249 115 22;
-    --c-privacy-sensitive: 86 134 198;
-    --c-privacy-magenta: 74 147 150;
-    --c-baseline: 34 181 115;
-    --c-info: 56 189 248;
-    --c-caution: 245 158 11;
-    --c-fg-critical: 253 164 181;
-    --c-fg-high: 253 186 116;
-    --c-fg-caution: 252 211 77;
-    --c-fg-info: 125 211 252;
-    --c-fg-sensitive: 148 184 232;
-    --c-fg-magenta: 142 198 201;
-    --c-fg-baseline: 110 231 168;
+    --c-canvas: 28 28 30;
+    --c-surface: 44 44 46;
+    --c-surface-sunken: 28 28 30;
+    --c-surface-raised: 58 58 60;
+    --c-line: 255 255 255;
+    --c-line-strong: 255 255 255;
+    --c-ink: 255 255 255;
+    --c-ink-muted: 255 255 255;
+    --c-ink-faint: 255 255 255;
+    --c-security-critical: 255 69 58;
+    --c-security-high: 255 159 10;
+    --c-privacy-sensitive: 90 200 250;
+    --c-privacy-magenta: 64 179 162;
+    --c-baseline: 48 209 88;
+    --c-info: 10 132 255;
+    --c-caution: 255 214 10;
+    --c-fg-critical: 255 138 128;
+    --c-fg-high: 255 196 107;
+    --c-fg-caution: 255 229 102;
+    --c-fg-info: 112 184 255;
+    --c-fg-sensitive: 156 224 255;
+    --c-fg-magenta: 136 222 208;
+    --c-fg-baseline: 110 231 144;
+  }
+
+  :root:not([data-theme]),
+  html[data-theme='dark'] {
+    --line-alpha: 0.08;
+    --strong-alpha: 0.12;
+    --ink-alpha: 0.92;
+    --muted-alpha: 0.62;
+    --faint-alpha: 0.44;
+    --font-serif: Georgia, 'New York', 'Songti SC', 'Noto Serif CJK SC', 'Times New Roman', serif;
+    --font-sans: 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', system-ui, sans-serif;
+    --font-mono: 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
 
   html[data-theme='light'] {
@@ -81,19 +93,19 @@
   }
 
   ::selection {
-    background-color: rgba(56, 189, 248, 0.24);
-    color: #f3f4f6;
+    background-color: rgba(10, 132, 255, 0.32);
+    color: #ffffff;
   }
 
   :focus-visible {
-    outline: 1px solid #38bdf8;
+    outline: 2px solid rgba(10, 132, 255, 0.75);
     outline-offset: 2px;
   }
 
   /* 细滚动条：避免系统默认亮色滚动条破坏深色界面 */
   * {
     scrollbar-width: thin;
-    scrollbar-color: #2c384b transparent;
+    scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
   }
 
   ::-webkit-scrollbar {
@@ -106,14 +118,14 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background-color: #2c384b;
+    background-color: rgba(255, 255, 255, 0.18);
     border: 2px solid transparent;
     border-radius: 4px;
     background-clip: content-box;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background-color: #3b4a62;
+    background-color: rgba(255, 255, 255, 0.30);
   }
 
   /* 浅色模式：墨黑选区、墨黑焦点环与清晰可见的细滚动条 */
@@ -155,7 +167,7 @@
 }
 
 @layer components {
-  /* 卡片容器：#111827 表面 + 1px #1F2937 边框，不叠加阴影与渐变 */
+  /* 双主题共享结构 */
   .panel {
     @apply min-w-0 rounded-lg border border-line bg-surface;
   }
@@ -217,6 +229,247 @@
 
   .table-cell-nowrap {
     @apply whitespace-nowrap px-2.5 py-2 align-middle text-[12px] text-ink;
+  }
+
+  /* 暗色窗口与浮层。顶栏的滤镜放在伪元素上，避免限制 fixed 批次菜单的定位和取样。 */
+  html[data-theme='dark'] body,
+  html[data-theme='dark'] .font-sans {
+    font-family: var(--font-sans);
+  }
+
+  html[data-theme='dark'] :is(.mono, .font-mono, .code-block, .eyebrow, .chip, pre, code) {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  html[data-theme='dark'] :is(.display-title, .sidebar-brand p, .app-header h1, [role='dialog'] h2) {
+    font-family: var(--font-serif);
+    font-size: 17px;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+  }
+
+  html[data-theme='dark'] .app-shell {
+    background: linear-gradient(145deg, #242427, #1c1c1e 78%) fixed #1c1c1e;
+  }
+
+  html[data-theme='dark'] .panel {
+    background-color: rgb(var(--c-surface) / 0.84);
+    border-color: rgb(255 255 255 / 0.09);
+    border-radius: 10px;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 12px 32px rgb(0 0 0 / 0.35);
+  }
+
+  html[data-theme='dark'] .app-header::before,
+  html[data-theme='dark'] :is(.sidebar, .replay-bar, .glass-overlay, .batch-menu) {
+    -webkit-backdrop-filter: blur(40px) saturate(180%);
+    backdrop-filter: blur(40px) saturate(180%);
+  }
+
+  html[data-theme='dark'] .sidebar {
+    width: 240px;
+    background-color: rgb(var(--c-canvas) / 0.78);
+    border-color: rgb(255 255 255 / 0.1);
+    transition: transform 200ms ease-out;
+  }
+
+  html[data-theme='dark'] :is(.sidebar-brand, .app-header) {
+    height: 52px;
+    border-color: rgb(255 255 255 / 0.1);
+  }
+
+  html[data-theme='dark'] .app-header {
+    position: relative;
+    z-index: 1;
+    background-color: transparent;
+  }
+
+  html[data-theme='dark'] .app-header::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-color: rgb(var(--c-surface-raised) / 0.78);
+  }
+
+  html[data-theme='dark'] .replay-bar {
+    background-color: rgb(var(--c-surface) / 0.8);
+  }
+
+  html[data-theme='dark'] .glass-overlay {
+    background-color: rgb(var(--c-surface) / 0.8);
+    border-color: rgb(255 255 255 / 0.12);
+    border-radius: 14px;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 20px 48px rgb(0 0 0 / 0.5);
+  }
+
+  html[data-theme='dark'] form.glass-overlay {
+    border-radius: 14px 0 0 14px;
+    overflow: hidden;
+  }
+
+  html[data-theme='dark'] .glass-overlay > .panel-head {
+    background-color: rgb(var(--c-surface-raised) / 0.55);
+  }
+
+  html[data-theme='dark'] .batch-menu {
+    background-color: rgb(var(--c-surface) / 0.84);
+    -webkit-backdrop-filter: blur(36px) saturate(180%);
+    backdrop-filter: blur(36px) saturate(180%);
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.55);
+  }
+
+  html[data-theme='dark'] :is(.nav-link, .capability-row, .batch-menu [role='menuitemradio']) {
+    min-height: 44px;
+    background-color: transparent;
+  }
+
+  html[data-theme='dark'] :is(.nav-link, .capability-row, .chip, .field, .btn, .app-header button) {
+    border-radius: 6px;
+  }
+
+  html[data-theme='dark'] .nav-rail {
+    display: none;
+  }
+
+  html[data-theme='dark'] :is(.nav-link, .capability-row, :where(.app-header button)):hover {
+    background-color: rgb(255 255 255 / 0.08);
+  }
+
+  html[data-theme='dark'] .batch-menu [role='menuitemradio']:hover {
+    background-color: rgb(255 255 255 / 0.06);
+  }
+
+  html[data-theme='dark'] .nav-link[aria-current='page'],
+  html[data-theme='dark'] .batch-menu [role='menuitemradio'][aria-checked='true'] {
+    background-color: rgb(var(--c-info) / 0.18);
+  }
+
+  html[data-theme='dark'] .nav-link[aria-current='page'] .nav-icon {
+    color: rgb(var(--c-fg-info));
+  }
+
+  html[data-theme='dark'] .btn {
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    background-color: rgb(var(--c-surface-raised) / 0.86);
+    border-color: rgb(255 255 255 / 0.1);
+  }
+
+  html[data-theme='dark'] .btn.px-2,
+  html[data-theme='dark'] td .btn {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  @media (max-width: 639px) {
+    html[data-theme='dark'] .btn {
+      padding-inline: 9px;
+      font-size: 12px;
+    }
+  }
+
+  html[data-theme='dark'] .btn:hover {
+    background-color: rgb(255 255 255 / 0.13);
+  }
+
+  html[data-theme='dark'] .btn-primary {
+    background-color: rgb(var(--c-info));
+    color: white;
+    border-color: transparent;
+  }
+
+  html[data-theme='dark'] .btn-primary:hover {
+    background-color: #1f8fff;
+    color: white;
+  }
+
+  html[data-theme='dark'] .btn-primary:active {
+    background-color: #0071e3;
+  }
+
+  html[data-theme='dark'] .btn-active {
+    background-color: rgb(var(--c-info) / 0.18);
+    color: rgb(var(--c-fg-info));
+    border-color: rgb(var(--c-info) / 0.35);
+  }
+
+  html[data-theme='dark'] .btn-active:hover {
+    background-color: rgb(var(--c-info) / 0.26);
+    color: white;
+  }
+
+  html[data-theme='dark'] .btn:disabled,
+  html[data-theme='dark'] .btn:disabled:hover {
+    background-color: rgb(255 255 255 / 0.12);
+    color: rgb(255 255 255 / 0.4);
+    border-color: transparent;
+    opacity: 1;
+  }
+
+  html[data-theme='dark'] .field {
+    background-color: rgb(var(--c-canvas) / 0.72);
+    border-color: rgb(255 255 255 / 0.12);
+  }
+
+  html[data-theme='dark'] .field:focus {
+    border-color: rgb(var(--c-info) / 0.7);
+    outline: 2px solid rgb(var(--c-info) / 0.35);
+    outline-offset: 0;
+  }
+
+  html[data-theme='dark'] [role='tab'][aria-selected='true'] {
+    background-color: rgb(var(--c-info) / 0.18);
+    border-radius: 6px 6px 0 0;
+  }
+
+  html[data-theme='dark'] .badge-shell {
+    border-radius: 999px;
+    border-color: rgb(255 255 255 / 0.1);
+  }
+
+  html[data-theme='dark'] [class*='border-line/'],
+  html[data-theme='dark'] [class*='divide-line/'] > :not([hidden]) ~ :not([hidden]) {
+    border-color: rgb(255 255 255 / 0.08);
+  }
+
+  html[data-theme='dark'] tbody tr {
+    height: 44px;
+  }
+
+  html[data-theme='dark'] .segmented {
+    height: 28px;
+    scrollbar-width: none;
+    background-color: rgb(255 255 255 / 0.06);
+    border: none;
+    border-radius: 8px;
+  }
+
+  html[data-theme='dark'] .segmented button:focus-visible {
+    outline-offset: -2px;
+  }
+
+  html[data-theme='dark'] .segmented button {
+    height: 24px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  html[data-theme='dark'] .segmented button[aria-pressed='true'] {
+    background-color: rgb(var(--c-surface-raised));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+
+  html[data-theme='dark'] :is(button, a, .field, .btn, [class*='transition-']):not(.sidebar) {
+    transition: color 200ms ease-out, background-color 200ms ease-out,
+      border-color 200ms ease-out, opacity 200ms ease-out;
+  }
+
+  html[data-theme='dark'] :is(.animate-ping, .animate-pulse) {
+    animation: none;
   }
 
   /* ------------------------------------------------------------------ */

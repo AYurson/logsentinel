@@ -50,7 +50,7 @@ export function ReplayControlBar() {
 
   return (
     <div
-      className="border-b border-line bg-surface px-4 py-2 lg:px-6"
+      className="replay-bar border-b border-line bg-surface px-4 py-2 lg:px-6"
       role="region"
       aria-label="实时回放控制"
     >
@@ -107,7 +107,7 @@ export function ReplayControlBar() {
           </span>
         ) : null}
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex dark:flex-wrap items-center gap-1.5">
           {isRunning ? (
             <button
               type="button"

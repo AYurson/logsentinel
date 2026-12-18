@@ -345,7 +345,7 @@ function renderBlock(block: Block, index: number): ReactNode {
       return (
         <blockquote
           key={key}
-          className="mt-2 border-l-2 border-line-strong bg-surface-sunken/70 px-3 py-2 text-[12px] leading-relaxed text-ink-muted first:mt-0"
+          className="mt-2 border-l-2 dark:border-l border-line-strong bg-surface-sunken/70 px-3 py-2 text-[12px] leading-relaxed text-ink-muted first:mt-0"
         >
           {block.lines.map((line, lineIndex) => (
             <p key={`${key}-${lineIndex}`} className="mt-1 first:mt-0">
@@ -379,7 +379,7 @@ function renderBlock(block: Block, index: number): ReactNode {
               {block.rows.map((row, rowIndex) => (
                 <tr
                   key={`${key}-r-${rowIndex}`}
-                  className="transition-colors hover:bg-surface-raised/40"
+                  className="transition-colors hover:bg-surface-raised/40 dark:hover:bg-white/[.06]"
                 >
                   {block.headers.map((_, colIndex) => {
                     const cellText = row[colIndex] ?? '';

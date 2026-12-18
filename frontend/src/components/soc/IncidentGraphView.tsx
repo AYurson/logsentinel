@@ -3,8 +3,8 @@ import type { ECElementEvent, ECharts, EChartsOption, ElementEvent } from 'echar
 import { RotateCcw, X } from 'lucide-react';
 import { cx, escapeHtml, truncateText } from '../../lib/format';
 import {
-  CHART_MONO,
-  CHART_SANS,
+  chartFonts,
+  chartTooltipStyle,
   chartTooltipRow,
   getChartColors,
   getGraphCategoryVisuals,
@@ -219,15 +219,10 @@ export function IncidentGraphView({
       tooltip: {
         trigger: 'item',
         confine: true,
-        backgroundColor: theme === 'light' ? colors.surface : colors.surfaceSunken,
-        borderColor: theme === 'light' ? colors.lineStrong : colors.line,
+        ...chartTooltipStyle(theme),
         borderWidth: 1,
         padding: [8, 10],
-        textStyle: { color: colors.ink, fontSize: 12, fontFamily: CHART_SANS },
-        extraCssText:
-          theme === 'light'
-            ? 'border-radius:4px;box-shadow:none;'
-            : `border-radius:6px;box-shadow:0 10px 28px ${withAlpha(colors.canvas, 0.72)};`,
+        textStyle: { color: colors.ink, fontSize: 12, fontFamily: chartFonts(theme).sans },
         formatter: formatTooltip,
       },
       series: [
@@ -251,7 +246,7 @@ export function IncidentGraphView({
             position: 'bottom',
             distance: 7,
             color: colors.inkLabel,
-            fontFamily: CHART_MONO,
+            fontFamily: chartFonts(theme).mono,
             fontSize: 11,
           },
           edgeLabel: {
@@ -259,26 +254,27 @@ export function IncidentGraphView({
             position: 'middle',
             distance: 4,
             color: colors.inkMuted,
-            fontFamily: CHART_SANS,
+            fontFamily: chartFonts(theme).sans,
             fontSize: 11,
             backgroundColor:
               theme === 'light' ? 'rgba(255, 255, 255, 0.96)' : withAlpha(colors.canvas, 0.9),
             borderColor:
-              theme === 'light' ? withAlpha(colors.lineStrong, 0.4) : withAlpha(colors.line, 0.95),
+              theme === 'light' ? withAlpha(colors.lineStrong, 0.4) : colors.line,
             borderWidth: 1,
             borderRadius: 3,
             padding: [2, 5],
           },
-          lineStyle: { width: 1.4, opacity: 0.68, curveness: 0.08 },
+          lineStyle: { width: theme === 'light' ? 1.4 : 1, opacity: 0.68, curveness: 0.08 },
+          ...(theme === 'dark' && { animation: false }),
           animationDuration: 260,
           animationDurationUpdate: 220,
           emphasis: {
             focus: 'adjacency',
-            scale: 1.08,
-            itemStyle: { borderWidth: 2.5 },
-            label: { color: colors.ink, fontWeight: 600 },
+            scale: theme === 'light' ? 1.08 : false,
+            itemStyle: { borderWidth: theme === 'light' ? 2.5 : 1 },
+            label: { color: colors.ink, ...(theme === 'light' && { fontWeight: 600 }) },
             edgeLabel: { show: true, color: colors.ink },
-            lineStyle: { width: 2.2, opacity: 0.95 },
+            lineStyle: { width: theme === 'light' ? 2.2 : 1, opacity: 0.95 },
           },
           blur: {
             itemStyle: { opacity: 0.2 },
@@ -301,7 +297,7 @@ export function IncidentGraphView({
               itemStyle: {
                 color: visual.fill,
                 borderColor: visual.stroke,
-                borderWidth: 1.5,
+                borderWidth: theme === 'light' ? 1.5 : 1,
               },
               label: {
                 position: pos.isRightmost && !isNarrow ? 'right' : 'bottom',

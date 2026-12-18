@@ -78,7 +78,7 @@ export function ApiIngestPage() {
     <div className="mx-auto max-w-5xl space-y-6 py-2">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1.5">
-          <h2 className="text-[22px] font-semibold tracking-tight text-ink">HTTP 标准上报</h2>
+          <h2 className="display-title text-[22px] font-semibold tracking-tight text-ink">HTTP 标准上报</h2>
           <p className="text-[13px] text-ink-muted">
             通过统一 JSON 接口实时接入多源日志，自动触发规则检测与事件关联。
           </p>

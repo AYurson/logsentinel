@@ -199,7 +199,7 @@ export function BatchTable({
                       key={batch.batch_id}
                       className={cx(
                         'border-b border-line transition-colors last:border-b-0',
-                        isSelected ? 'bg-surface-raised/40' : 'hover:bg-surface-raised/30',
+                        isSelected ? 'bg-surface-raised/40 dark:bg-info/[.18]' : 'hover:bg-surface-raised/30 dark:hover:bg-white/[.06]',
                       )}
                     >
                       <td className="table-cell max-w-[260px]">

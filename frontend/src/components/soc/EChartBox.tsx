@@ -132,7 +132,7 @@ export function EChartBox({
       {loading ? (
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2.5">
           <span
-            className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-info"
+            className="h-4 w-4 animate-spin rounded-full border-2 dark:border border-line border-t-info"
             aria-hidden="true"
           />
           <span className="font-mono text-[11px] text-ink-faint">正在加载图表数据…</span>
@@ -141,7 +141,7 @@ export function EChartBox({
       {showEmpty ? (
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center">
           <ChartColumn className="h-5 w-5 text-ink-faint" aria-hidden="true" />
-          <p className="text-[13px] text-ink-muted">{emptyTitle}</p>
+          <p className="display-title text-[13px] text-ink-muted">{emptyTitle}</p>
           {emptyHint ? (
             <div className="max-w-md text-[11px] leading-relaxed text-ink-faint">{emptyHint}</div>
           ) : null}

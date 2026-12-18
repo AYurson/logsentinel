@@ -79,7 +79,7 @@ export function IncidentHeader({
               </span>
             ) : null}
           </div>
-          <h2 className="mt-2 text-[16px] font-semibold leading-snug tracking-tight text-ink">
+          <h2 className="display-title mt-2 text-[16px] font-semibold leading-snug tracking-tight text-ink">
             {detail.title}
           </h2>
           {detail.summary ? (

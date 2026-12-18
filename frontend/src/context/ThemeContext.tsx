@@ -7,7 +7,7 @@ export const THEME_STORAGE_KEY = 'logsentinel-theme';
 export const DEFAULT_THEME: ThemeMode = 'dark';
 
 const THEME_COLOR: Record<ThemeMode, string> = {
-  dark: '#090D16',
+  dark: '#1c1c1e',
   light: '#F4F4F0',
 };
 
@@ -47,6 +47,9 @@ function applyTheme(theme: ThemeMode) {
   root.classList.toggle('dark', theme === 'dark');
   root.classList.toggle('light', theme === 'light');
 
+  const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  const iconUrl = icon?.dataset[theme];
+  if (icon && iconUrl) icon.href = iconUrl;
   const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (themeColor) themeColor.content = THEME_COLOR[theme];
   const colorScheme = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');

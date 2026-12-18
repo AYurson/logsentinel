@@ -164,7 +164,7 @@ export function AnalyticsPage() {
                     <tr
                       key={item.source_ip}
                       onClick={() => navigate(target)}
-                      className="cursor-pointer border-b border-line/60 transition-colors last:border-b-0 hover:bg-surface-raised/50"
+                      className="cursor-pointer border-b border-line/60 transition-colors last:border-b-0 hover:bg-surface-raised/50 dark:hover:bg-white/[.06]"
                     >
                       <td className="table-cell-nowrap mono px-5 py-3 font-medium">
                         <Link

@@ -237,7 +237,7 @@ export function RuleDrawer({ rule, onClose, onSaved }: RuleDrawerProps) {
       aria-modal="true"
       aria-labelledby={titleId}
     >
-      <div className="fixed inset-0 bg-black/60" onClick={onClose} aria-hidden="true" />
+      <div className="fixed inset-0 bg-black/60 dark:bg-black/50 dark:backdrop-blur-md" onClick={onClose} aria-hidden="true" />
 
       <form
         ref={drawerRef}
@@ -245,7 +245,7 @@ export function RuleDrawer({ rule, onClose, onSaved }: RuleDrawerProps) {
           event.preventDefault();
           void save();
         }}
-        className="relative z-10 flex h-full w-full max-w-[560px] flex-col border-l border-line bg-surface"
+        className="glass-overlay relative z-10 flex h-full w-full max-w-[560px] flex-col border-l border-line bg-surface"
       >
         <header className="panel-head">
           <div className="min-w-0">

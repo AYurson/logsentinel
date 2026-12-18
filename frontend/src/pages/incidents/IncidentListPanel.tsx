@@ -84,13 +84,13 @@ function IncidentCard({
         className={cx(
           'group relative block w-full rounded-md border px-3 py-2.5 text-left transition-colors',
           active
-            ? 'border-line-strong bg-surface-raised'
-            : 'border-line bg-surface hover:border-line-strong hover:bg-surface-raised/50',
+            ? 'border-line-strong bg-surface-raised dark:bg-info/[.18]'
+            : 'border-line bg-surface dark:bg-transparent hover:border-line-strong hover:bg-surface-raised/50 dark:hover:bg-white/[.06]',
         )}
       >
         <span
           className={cx(
-            'absolute bottom-1.5 left-0 top-1.5 w-0.5 rounded-full transition-colors',
+            'absolute bottom-1.5 left-0 top-1.5 w-0.5 dark:w-px rounded-full transition-colors',
             active ? 'bg-info' : 'bg-transparent group-hover:bg-line-strong',
           )}
           aria-hidden="true"
@@ -257,7 +257,7 @@ export function IncidentListPanel({
 
   return (
     <aside
-      className="panel flex flex-col lg:sticky lg:top-[calc(var(--header-h,56px)+12px)] lg:max-h-[calc(100vh-var(--header-h,56px)-28px)]"
+      className="glass-overlay panel flex flex-col lg:sticky lg:top-[calc(var(--header-h,56px)+12px)] lg:max-h-[calc(100vh-var(--header-h,56px)-28px)]"
       aria-label="事件列表"
     >
       <div className="panel-head items-center">

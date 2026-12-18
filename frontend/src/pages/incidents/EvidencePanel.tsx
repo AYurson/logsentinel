@@ -23,7 +23,7 @@ function EvidenceRow({ line, shortId }: { line: EvidenceLine; shortId: string })
   );
 
   return (
-    <li className="relative flex gap-3 px-4 py-2.5 transition-colors hover:bg-surface-raised/30">
+    <li className="relative flex gap-3 px-4 py-2.5 transition-colors hover:bg-surface-raised/30 dark:hover:bg-white/[.06]">
       <span
         className="mono w-11 shrink-0 pt-0.5 text-right text-[11px] text-ink-faint"
         title={`原始文件行号：${line.line_number}`}

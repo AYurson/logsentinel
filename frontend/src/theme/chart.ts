@@ -30,23 +30,23 @@ export interface ChartColors {
 }
 
 export const CHART_COLORS: ChartColors = {
-  security: '#F43F5E',
-  securityHigh: '#F97316',
-  privacy: '#5686C6',
-  privacyMagenta: '#4A9396',
-  neutral: '#22B573',
-  info: '#38BDF8',
-  caution: '#F59E0B',
-  edgeNeutral: '#7C8799',
-  canvas: '#090D16',
-  surface: '#111827',
-  surfaceSunken: '#0C121F',
-  line: '#1F2937',
-  lineStrong: '#2C384B',
-  ink: '#F3F4F6',
-  inkLabel: '#E5E7EB',
-  inkMuted: '#9CA3AF',
-  inkFaint: '#7C8799',
+  security: '#ff453a',
+  securityHigh: '#ff9f0a',
+  privacy: '#5ac8fa',
+  privacyMagenta: '#40b3a2',
+  neutral: '#30d158',
+  info: '#0a84ff',
+  caution: '#ffd60a',
+  edgeNeutral: '#909093',
+  canvas: '#1c1c1e',
+  surface: '#2c2c2e',
+  surfaceSunken: '#232325',
+  line: 'rgba(255,255,255,0.08)',
+  lineStrong: 'rgba(255,255,255,0.12)',
+  ink: '#eeeeef',
+  inkLabel: '#e5e5e7',
+  inkMuted: '#afafb1',
+  inkFaint: '#89898c',
 };
 
 /** 浅色高对比图表色：深绯红 / 琥珀橙 / 钴蓝 / 深青钢 / 森绿 / 印刷蓝，色相大间距且无紫洋红。 */
@@ -76,10 +76,10 @@ export function getChartColors(theme: ThemeMode = 'dark'): ChartColors {
 
 /** 日志源占比配色（低对比度钢蓝/灰绿/岩灰色阶，与安全红与隐私青清晰区分） */
 export const SOURCE_COLORS: Record<SourceType, string> = {
-  auth: '#5A8AB5',
-  syslog: '#7896B2',
-  auditd: '#8E9BAC',
-  logcat: '#6B9B8E',
+  auth: '#579deb',
+  syslog: '#80c8dc',
+  auditd: '#a6a6ab',
+  logcat: '#68b9a5',
 };
 
 /** 浅色日志源配色：深钢蓝 / 深青 / 岩灰 / 深松绿，白底上保持 AAA 级识别度。 */
@@ -90,7 +90,7 @@ export const LIGHT_SOURCE_COLORS: Record<SourceType, string> = {
   logcat: '#2F6B52',
 };
 
-export const SOURCE_FALLBACK_COLOR = '#475569';
+export const SOURCE_FALLBACK_COLOR = '#77777c';
 export const LIGHT_SOURCE_FALLBACK_COLOR = '#3F4A5A';
 
 export function getSourceColors(theme: ThemeMode = 'dark'): Record<SourceType, string> {
@@ -121,6 +121,31 @@ export function getRiskDomainChartColors(theme: ThemeMode = 'dark'): Record<Risk
 export const CHART_MONO = 'JetBrains Mono, IBM Plex Mono, Menlo, Consolas, monospace';
 export const CHART_SANS =
   'Inter, HarmonyOS Sans SC, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, system-ui, sans-serif';
+
+export function chartFonts(theme: ThemeMode) {
+  return theme === 'light'
+    ? { mono: CHART_MONO, sans: CHART_SANS }
+    : {
+        mono: 'SF Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+        sans: 'SF Pro Text, -apple-system, BlinkMacSystemFont, PingFang SC, Segoe UI, system-ui, sans-serif',
+      };
+}
+
+export function chartTooltipStyle(theme: ThemeMode) {
+  const colors = getChartColors(theme);
+  return {
+    borderColor: colors.lineStrong,
+    ...(theme === 'light'
+      ? { backgroundColor: colors.surface, extraCssText: 'border-radius:4px;box-shadow:none;' }
+      : {
+          backgroundColor: 'rgba(44,44,46,0.80)',
+          transitionDuration: 0,
+          extraCssText:
+            'backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);' +
+            'border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,0.55);',
+        }),
+  };
+}
 
 export interface GraphCategoryVisual {
   symbol: 'diamond' | 'circle' | 'roundRect' | 'rect' | 'pin';
@@ -193,7 +218,7 @@ export function chartTooltipRow(
     `<div style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:${colors.ink}">` +
     dot +
     `<span style="color:${colors.inkMuted}">${labelHtml}</span>` +
-    `<span style="margin-left:auto;padding-left:16px;font-family:${CHART_MONO};font-variant-numeric:tabular-nums">${valueHtml}</span>` +
+    `<span style="margin-left:auto;padding-left:16px;font-family:${chartFonts(theme).mono};font-variant-numeric:tabular-nums">${valueHtml}</span>` +
     `</div>`
   );
 }

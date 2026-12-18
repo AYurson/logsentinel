@@ -5,9 +5,12 @@ import type { Config } from 'tailwindcss';
  *
  * 所有颜色通过 CSS 变量（RGB 三元组）注入，使 Tailwind 的透明度修饰符
  * （如 `bg-surface/60`、`border-security-critical/40`）在深浅两套主题下都成立。
- * 深色变量与原低对比 SOC 色板逐值一致；浅色变量为高对比瑞士印刷 / 墨水纸面风格。
+ * 深色文字与线条叠加各自的基础透明度；浅色变量为高对比瑞士印刷 / 墨水纸面风格。
  */
 const token = (name: string) => `rgb(var(--c-${name}) / <alpha-value>)`;
+
+const translucent = (name: string, opacity: string) =>
+  `rgb(var(--c-${name}) / calc(var(--${opacity}-alpha, 1) * <alpha-value>))`;
 
 const config: Config = {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
@@ -22,13 +25,13 @@ const config: Config = {
           raised: token('surface-raised'),
         },
         line: {
-          DEFAULT: token('line'),
-          strong: token('line-strong'),
+          DEFAULT: translucent('line', 'line'),
+          strong: translucent('line-strong', 'strong'),
         },
         ink: {
-          DEFAULT: token('ink'),
-          muted: token('ink-muted'),
-          faint: token('ink-faint'),
+          DEFAULT: translucent('ink', 'ink'),
+          muted: translucent('ink-muted', 'muted'),
+          faint: translucent('ink-faint', 'faint'),
         },
         security: {
           critical: token('security-critical'),

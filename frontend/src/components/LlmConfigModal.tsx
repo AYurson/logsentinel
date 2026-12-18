@@ -286,7 +286,7 @@ export function LlmConfigModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 dark:bg-black/50 dark:backdrop-blur-md p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="llm-config-modal-title"
@@ -296,7 +296,7 @@ export function LlmConfigModal() {
     >
       <div
         ref={dialogRef}
-        className="panel max-h-[92vh] w-full max-w-[560px] overflow-y-auto border-line-strong bg-surface-raised"
+        className="glass-overlay panel max-h-[92vh] w-full max-w-[560px] overflow-y-auto border-line-strong bg-surface-raised"
       >
         <div className="panel-head items-center bg-surface">
           <div className="flex min-w-0 items-center gap-2.5">

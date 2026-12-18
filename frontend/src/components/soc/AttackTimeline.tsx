@@ -59,7 +59,7 @@ function TimelineRow({
 
   const rowClass = cx(
     'group relative flex w-full items-stretch gap-3 rounded-md px-2 text-left transition-colors',
-    active ? 'bg-surface-raised' : onSelect && 'hover:bg-surface-raised/60',
+    active ? 'bg-surface-raised dark:bg-info/[.18]' : onSelect && 'hover:bg-surface-raised/60 dark:hover:bg-white/[.06]',
   );
 
   const content = (

@@ -533,7 +533,7 @@ export function IncidentsPage() {
                   ) : null}
                   {active ? (
                     <span
-                      className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-info"
+                      className="absolute inset-x-2 bottom-0 h-[2px] dark:h-px rounded-full bg-info"
                       aria-hidden="true"
                     />
                   ) : null}
@@ -598,7 +598,7 @@ export function IncidentsPage() {
       return (
         <section className="panel flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
           <AlertTriangle className="h-5 w-5 text-security-critical" aria-hidden="true" />
-          <h2 className="text-[14px] font-medium text-ink">事件详情加载失败</h2>
+          <h2 className="display-title text-[14px] font-medium text-ink">事件详情加载失败</h2>
           <p className="max-w-md break-words text-[12px] leading-relaxed text-ink-muted">
             {detailError}
           </p>

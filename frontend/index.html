@@ -4,7 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#090D16" />
+    <meta name="theme-color" content="#1c1c1e" />
+    <!-- 内联低对比度中性灰盾牌 SVG 图标，断网演示时不产生额外请求 -->
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231E293B' stroke='%2394A3B8' stroke-width='1.75' stroke-linejoin='round' d='M12 2.5 20 5.6v6.1c0 4.9-3.4 8.7-8 9.8-4.6-1.1-8-4.9-8-9.8V5.6L12 2.5Z'/%3E%3Cpath fill='none' stroke='%23CBD5E1' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round' d='M9.2 12.2 11.1 14.1 15 10.2'/%3E%3C/svg%3E"
+    />
     <script>
       (function () {
         var theme = 'dark';
@@ -16,8 +22,15 @@
         root.dataset.theme = theme;
         root.classList.toggle('dark', theme === 'dark');
         root.classList.toggle('light', theme === 'light');
+        var icon = document.querySelector('link[rel="icon"]');
+        if (icon) {
+          icon.dataset.light = icon.href;
+          icon.dataset.dark = icon.href.replace('%231E293B', '%231c1c1e')
+            .replace('%2394A3B8', '%2399999c').replace('%23CBD5E1', '%23dedee0');
+          icon.href = icon.dataset[theme];
+        }
         var themeColor = document.querySelector('meta[name="theme-color"]');
-        if (themeColor) themeColor.setAttribute('content', theme === 'light' ? '#F4F4F0' : '#090D16');
+        if (themeColor) themeColor.setAttribute('content', theme === 'light' ? '#F4F4F0' : '#1c1c1e');
         var colorScheme = document.querySelector('meta[name="color-scheme"]');
         if (colorScheme) colorScheme.setAttribute('content', theme);
       })();
@@ -25,12 +38,6 @@
     <meta
       name="description"
       content="LogSentinel：面向 Linux 主机的安全威胁与隐私侵犯一体化日志检测平台"
-    />
-    <!-- 内联低对比度灰蓝盾牌 SVG 图标，断网演示时不产生额外请求 -->
-    <link
-      rel="icon"
-      type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231E293B' stroke='%2394A3B8' stroke-width='1.75' stroke-linejoin='round' d='M12 2.5 20 5.6v6.1c0 4.9-3.4 8.7-8 9.8-4.6-1.1-8-4.9-8-9.8V5.6L12 2.5Z'/%3E%3Cpath fill='none' stroke='%23CBD5E1' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round' d='M9.2 12.2 11.1 14.1 15 10.2'/%3E%3C/svg%3E"
     />
     <title>LogSentinel · 安全与隐私日志运营中心</title>
   </head>

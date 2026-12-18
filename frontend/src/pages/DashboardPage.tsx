@@ -329,7 +329,7 @@ export function DashboardPage() {
         </div>
       ) : !hasData && !error ? (
         <section className="panel flex flex-col items-center justify-center gap-4 px-6 py-20 text-center">
-          <h2 className="text-[16px] font-semibold text-ink">暂无分析数据</h2>
+          <h2 className="display-title text-[16px] font-semibold text-ink">暂无分析数据</h2>
           <p className="max-w-md text-[13px] text-ink-muted">
             启动演示回放，或前往接入页上传日志文件开始分析。
           </p>
@@ -455,7 +455,7 @@ export function DashboardPage() {
                             ? `/incidents?id=${encodeURIComponent(alert.incident_id)}`
                             : '/incidents'
                         }
-                        className="group relative flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-surface-raised/50"
+                        className="group relative flex items-center gap-3 dark:min-h-[44px] px-5 py-3.5 transition-colors hover:bg-surface-raised/50 dark:hover:bg-white/[.06]"
                       >
                         <span
                           aria-hidden="true"
@@ -469,7 +469,7 @@ export function DashboardPage() {
                           {alert.title}
                         </span>
                         <ChevronRight
-                          className="h-4 w-4 shrink-0 text-ink-faint/80 transition-transform group-hover:translate-x-0.5 group-hover:text-ink-muted"
+                          className="h-4 w-4 shrink-0 text-ink-faint/80 transition-transform group-hover:translate-x-0.5 dark:group-hover:translate-x-0 group-hover:text-ink-muted"
                           aria-hidden="true"
                         />
                       </Link>
