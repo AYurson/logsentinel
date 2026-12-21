@@ -3,6 +3,7 @@ import type { ChangeEvent, DragEvent, KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, FileUp, X } from 'lucide-react';
 import {
+  checkUploadDuplicate,
   listScenarios,
   pauseReplay,
   resumeReplay,
@@ -10,9 +11,12 @@ import {
   uploadLogs,
 } from '../api/client';
 import { SourceTypeBadge } from '../components/soc/Badges';
+import { DuplicateLogModal } from '../components/ui/DuplicateLogModal';
 import { useSoc } from '../context/SocContext';
 import { cx, describeError, formatBytes, formatCount } from '../lib/format';
 import type {
+  DuplicateAction,
+  DuplicateCheckResult,
   IngestUploadResult,
   Platform,
   ReplaySpeed,
@@ -141,12 +145,14 @@ export function IngestPage() {
   const [dragging, setDragging] = useState(false);
   const [sourceMode, setSourceMode] = useState<string>('auto');
   const [batchName, setBatchName] = useState('');
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const [duplicate, setDuplicate] = useState<DuplicateCheckResult | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadResult, setUploadResult] = useState<IngestUploadResult | null>(null);
 
   const mergeFiles = (incoming: FileList | readonly File[] | null) => {
-    if (!incoming || incoming.length === 0) return;
+    if (uploading || !incoming || incoming.length === 0) return;
     // 关键修复：event.target.files 是实时 FileList，必须在清空 input.value 之前同步拷贝为静态数组，
     // 否则 React 18 批处理延迟执行 setFiles 回调时，FileList 已被浏览器清空为 []。
     const snapshot = Array.from(incoming);
@@ -182,12 +188,22 @@ export function IngestPage() {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const handleUpload = async () => {
+  const handleUpload = async (action?: DuplicateAction) => {
+    if (uploading) return;
     if (files.length === 0) return;
     setUploading(true);
     setUploadError(null);
     try {
+      if (!action) {
+        const check = await checkUploadDuplicate(files, sourceMode);
+        if (check.duplicate && check.existing_batch) {
+          setDuplicate(check);
+          return;
+        }
+      }
       const result = await uploadLogs(files, {
+        duplicateAction: action ?? 'new',
+        targetBatchId: action === 'append' ? duplicate?.existing_batch?.batch_id : undefined,
         sourceType: sourceMode,
         batchName: batchName.trim() || undefined,
         platform: inferPlatform(sourceMode, files),
@@ -199,6 +215,7 @@ export function IngestPage() {
     } catch (cause) {
       setUploadError(describeError(cause, '日志上传失败'));
     } finally {
+      if (action) setDuplicate(null);
       setUploading(false);
     }
   };
@@ -299,6 +316,7 @@ export function IngestPage() {
         <div className="space-y-4 p-5">
           <input
             ref={fileInputRef}
+            disabled={uploading}
             type="file"
             multiple
             className="hidden"
@@ -306,7 +324,8 @@ export function IngestPage() {
           />
           <div
             role="button"
-            tabIndex={0}
+            aria-disabled={uploading}
+            tabIndex={uploading ? -1 : 0}
             onClick={openFileDialog}
             onKeyDown={handleDropZoneKey}
             onDragOver={(event) => {
@@ -345,6 +364,7 @@ export function IngestPage() {
                   <button
                     type="button"
                     className="shrink-0 rounded p-0.5 text-ink-faint transition-colors hover:text-ink"
+                    disabled={uploading}
                     aria-label={`移除 ${file.name}`}
                     onClick={() =>
                       setFiles((current) => current.filter((item) => item !== file))
@@ -361,6 +381,7 @@ export function IngestPage() {
             <label className="block space-y-1.5">
               <span className="block text-[11px] text-ink-faint">来源识别</span>
               <select
+                disabled={uploading}
                 className="field"
                 value={sourceMode}
                 onChange={(event) => setSourceMode(event.target.value)}
@@ -377,6 +398,7 @@ export function IngestPage() {
               <span className="block text-[11px] text-ink-faint">批次名称（可选）</span>
               <input
                 type="text"
+                disabled={uploading}
                 className="field"
                 value={batchName}
                 onChange={(event) => setBatchName(event.target.value)}
@@ -390,6 +412,7 @@ export function IngestPage() {
             <button
               type="button"
               className="btn btn-primary"
+              ref={submitRef}
               onClick={() => void handleUpload()}
               disabled={files.length === 0 || uploading}
             >
@@ -415,7 +438,9 @@ export function IngestPage() {
             <div className="rounded-md border border-line bg-canvas p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
                 <span className="font-medium text-ink">
-                  {uploadResult.total_events > 0 ? '导入与分析完成' : '文件已上传，但未解析出日志事件'}
+                  {uploadResult.appended
+                    ? '已追加至旧批次'
+                    : uploadResult.total_events > 0 ? '导入与分析完成' : '文件已上传，但未解析出日志事件'}
                 </span>
                 <span className="mono text-[11px] text-ink-faint">
                   事件 {formatCount(uploadResult.total_events)} · 告警{' '}
@@ -458,6 +483,16 @@ export function IngestPage() {
           ) : null}
         </div>
       </section>
+      {duplicate?.existing_batch && (
+        <DuplicateLogModal
+          batch={duplicate.existing_batch}
+          matchedFiles={duplicate.matched_files}
+          busy={uploading}
+          onCancel={() => setDuplicate(null)}
+          onChoose={handleUpload}
+          returnFocus={submitRef.current}
+        />
+      )}
     </div>
   );
 }

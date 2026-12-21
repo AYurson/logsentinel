@@ -432,6 +432,19 @@ export interface ReplaySession {
   updated_at: string;
 }
 
+export type DuplicateAction = 'new' | 'append';
+
+export interface DuplicateCheckResult {
+  duplicate: boolean;
+  existing_batch: BatchSummary | null;
+  matched_files: string[];
+}
+
+export interface ClearBatchesResult {
+  cleared: boolean;
+  deleted_count: number;
+}
+
 export interface IngestFileResult {
   filename: string;
   /** `auto` 检测或显式指定的来源类型 */
@@ -445,6 +458,7 @@ export interface IngestFileResult {
 
 /** `POST /api/v1/ingest/upload` 响应：同步完成解析、检测与关联 */
 export interface IngestUploadResult {
+  appended?: boolean;
   batch_id: string;
   files: IngestFileResult[];
   total_events: number;
@@ -456,6 +470,8 @@ export interface IngestUploadResult {
 
 /** `POST /api/v1/ingest/push` 请求体：外部采集脚本或二期 Android 推送端 */
 export interface IngestPushRequest {
+  duplicate_action?: DuplicateAction;
+  target_batch_id?: string | null;
   platform: Platform;
   source_type: SourceType;
   host: string;

@@ -13,6 +13,7 @@ export interface BatchTableProps {
   deletingId: string | null;
   batchError: string | null;
   onSelectBatch: (batchId: string | null) => void;
+  onClear: () => void;
   onRefresh: () => void;
   onViewLogs: (batchId: string) => void;
   onRequestDelete: (batchId: string | null) => void;
@@ -27,6 +28,7 @@ export function BatchTable({
   deletingId,
   batchError,
   onSelectBatch,
+  onClear,
   onRefresh,
   onViewLogs,
   onRequestDelete,
@@ -130,7 +132,7 @@ export function BatchTable({
 
   return (
     <section className="panel">
-      <div className="panel-head">
+      <div className="panel-head flex-wrap">
         <div className="min-w-0">
           <h2 className="panel-title">历史分析批次</h2>
         </div>
@@ -155,6 +157,15 @@ export function BatchTable({
             />
             刷新
           </button>
+          <button
+            type="button"
+            className="btn hover:text-fg-critical"
+            onClick={onClear}
+            disabled={batches.length === 0 || deletingId !== null}
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            清空批次
+          </button>
         </div>
       </div>
 
@@ -170,7 +181,7 @@ export function BatchTable({
             {batchesLoading ? '正在读取批次列表…' : '暂无历史批次'}
           </p>
           <p className="mt-1 text-[11px] text-ink-faint">
-            启动上方剧本回放或上传日志后，批次会出现在这里
+            启动剧本回放或上传日志后，批次会出现在这里
           </p>
         </div>
       ) : (

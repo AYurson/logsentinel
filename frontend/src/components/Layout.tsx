@@ -23,6 +23,7 @@ import type { StreamStatus } from '../context/SocContext';
 import { useBackendHealth } from '../hooks/useBackendHealth';
 import type { HealthStatus } from '../hooks/useBackendHealth';
 import { cx, formatClockMs } from '../lib/format';
+import { ClearBatchesModal } from './ui/ClearBatchesModal';
 import { LlmConfigModal } from './LlmConfigModal';
 import { BatchSelector } from './layout/BatchSelector';
 import { CapabilityPanel } from './layout/CapabilityPanel';
@@ -302,6 +303,7 @@ export function Layout() {
       </div>
 
       <LlmConfigModal />
+      <ClearBatchesModal />
     </div>
   );
 }

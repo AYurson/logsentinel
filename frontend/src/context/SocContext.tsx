@@ -21,7 +21,7 @@ import {
   useState,
 } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
-import { getCapabilities, listBatches, startReplay, subscribeSSE } from '../api/client';
+import { clearAllBatches, getCapabilities, listBatches, startReplay, subscribeSSE } from '../api/client';
 import type {
   Alert,
   BatchSummary,
@@ -51,6 +51,10 @@ export interface SocContextValue {
   refreshBatches: () => Promise<void>;
   capabilities: SystemCapabilities | null;
   refreshCapabilities: () => Promise<void>;
+  clearBatchesModalOpen: boolean;
+  openClearBatchesModal: () => void;
+  closeClearBatchesModal: () => void;
+  clearAllBatchesAndReset: () => Promise<void>;
   llmConfigModalOpen: boolean;
   openLlmConfigModal: () => void;
   closeLlmConfigModal: () => void;
@@ -73,6 +77,7 @@ export function SocProvider({ children }: { children: ReactNode }) {
   const [batches, setBatches] = useState<BatchSummary[]>([]);
   const [batchesLoading, setBatchesLoading] = useState(false);
   const [capabilities, setCapabilities] = useState<SystemCapabilities | null>(null);
+  const [clearBatchesModalOpen, setClearBatchesModalOpen] = useState(false);
   const [llmConfigModalOpen, setLlmConfigModalOpen] = useState(false);
   const [streamStatus, setStreamStatus] = useState<StreamStatus>('connecting');
   const [activeReplay, setActiveReplay] = useState<ReplaySession | null>(null);
@@ -271,6 +276,21 @@ export function SocProvider({ children }: { children: ReactNode }) {
     [bumpDataVersion, refreshBatches],
   );
 
+  const openClearBatchesModal = useCallback(() => setClearBatchesModalOpen(true), []);
+  const closeClearBatchesModal = useCallback(() => setClearBatchesModalOpen(false), []);
+
+  const clearAllBatchesAndReset = useCallback(async () => {
+    const { cleared } = await clearAllBatches();
+    if (!cleared) throw new Error('清空批次失败');
+    setSelectedBatchId(null);
+    setLiveAlerts([]);
+    setActiveReplay(null);
+    setReplayProgress(null);
+    setBatches([]);
+    bumpDataVersion();
+    void refreshBatches();
+  }, [refreshBatches, bumpDataVersion]);
+
   const openLlmConfigModal = useCallback(() => {
     setLlmConfigModalOpen(true);
   }, []);
@@ -288,6 +308,10 @@ export function SocProvider({ children }: { children: ReactNode }) {
       refreshBatches,
       capabilities,
       refreshCapabilities: loadCapabilities,
+      clearBatchesModalOpen,
+      openClearBatchesModal,
+      closeClearBatchesModal,
+      clearAllBatchesAndReset,
       llmConfigModalOpen,
       openLlmConfigModal,
       closeLlmConfigModal,
@@ -307,6 +331,10 @@ export function SocProvider({ children }: { children: ReactNode }) {
       refreshBatches,
       capabilities,
       loadCapabilities,
+      clearBatchesModalOpen,
+      openClearBatchesModal,
+      closeClearBatchesModal,
+      clearAllBatchesAndReset,
       llmConfigModalOpen,
       openLlmConfigModal,
       closeLlmConfigModal,

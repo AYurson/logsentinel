@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, Smartphone } from 'lucide-react';
-import { listAlerts, pushLogs } from '../api/client';
+import { checkPushDuplicate, listAlerts, pushLogs } from '../api/client';
 import { SeverityBadge } from '../components/soc/Badges';
 import { CopyButton } from '../components/ui/CopyButton';
+import { DuplicateLogModal } from '../components/ui/DuplicateLogModal';
 import { useSoc } from '../context/SocContext';
 import { describeError, formatCount } from '../lib/format';
-import type { Alert, IngestUploadResult } from '../types/api';
+import type { Alert, DuplicateAction, DuplicateCheckResult, IngestPushRequest, IngestUploadResult } from '../types/api';
 
 const PUSH_ENDPOINT = 'http://127.0.0.1:8000/api/v1/ingest/push';
 const ANDROID_HOST = 'pixel-6';
@@ -27,12 +28,21 @@ const ANDROID_LOGCAT_SAMPLE: readonly string[] = [
   '12-02 03:41:17.556  3412  3456 W AppOps : finishOperation: package=com.shadow.flashlight uid=10231 op=READ_CONTACTS rejected=none duration=9133ms',
 ];
 
+const payload: IngestPushRequest = {
+  platform: 'android',
+  source_type: 'logcat',
+  host: ANDROID_HOST,
+  lines: [...ANDROID_LOGCAT_SAMPLE],
+};
+
 const ANDROID_TRIGGER_LINES = ANDROID_LOGCAT_SAMPLE.filter((line) => line.includes('startOperation'));
 
 export function ApiIngestPage() {
   const navigate = useNavigate();
   const { setSelectedBatchId, refreshBatches, bumpDataVersion } = useSoc();
 
+  const submitRef = useRef<HTMLButtonElement>(null);
+  const [duplicate, setDuplicate] = useState<DuplicateCheckResult | null>(null);
   const [pushing, setPushing] = useState(false);
   const [pushError, setPushError] = useState<string | null>(null);
   const [pushResult, setPushResult] = useState<{ result: IngestUploadResult; alerts: Alert[] } | null>(
@@ -53,23 +63,36 @@ export function ApiIngestPage() {
     return `curl -X POST ${PUSH_ENDPOINT} \\\n  -H 'Content-Type: application/json' \\\n  -d '${payload}'`;
   }, []);
 
-  const handlePush = async () => {
+  const handlePush = async (action?: DuplicateAction) => {
+    if (pushing) return;
     setPushing(true);
     setPushError(null);
     try {
+      if (!action) {
+        const check = await checkPushDuplicate(payload);
+        if (check.duplicate && check.existing_batch) {
+          setDuplicate(check);
+          return;
+        }
+      }
       const result = await pushLogs({
-        platform: 'android',
-        source_type: 'logcat',
-        host: ANDROID_HOST,
-        lines: [...ANDROID_LOGCAT_SAMPLE],
+        ...payload,
+        duplicate_action: action ?? 'new',
+        target_batch_id: action === 'append' ? duplicate?.existing_batch?.batch_id : undefined,
       });
-      const page = await listAlerts({ batch_id: result.batch_id, page: 1, page_size: 20 });
-      setPushResult({ result, alerts: page.items });
+      setPushResult({ result, alerts: [] });
       void refreshBatches();
       bumpDataVersion();
+      try {
+        const page = await listAlerts({ batch_id: result.batch_id, page: 1, page_size: 20 });
+        setPushResult({ result, alerts: page.items });
+      } catch (cause) {
+        setPushError('上报成功，告警列表加载失败。' + describeError(cause, ''));
+      }
     } catch (cause) {
       setPushError(describeError(cause, '上报失败'));
     } finally {
+      if (action) setDuplicate(null);
       setPushing(false);
     }
   };
@@ -87,6 +110,7 @@ export function ApiIngestPage() {
         <button
           type="button"
           className="btn btn-primary px-4 py-2 text-[13px]"
+          ref={submitRef}
           onClick={() => void handlePush()}
           disabled={pushing}
         >
@@ -118,7 +142,9 @@ export function ApiIngestPage() {
 
         <section className="panel flex min-w-0 flex-col lg:col-span-5">
           <div className="panel-head px-5 py-3.5">
-            <h3 className="panel-title text-[14px]">上报结果</h3>
+            <h3 className="panel-title text-[14px]">
+              {pushResult?.result.appended ? '已追加至旧批次' : pushResult ? '已新开批次' : '上报结果'}
+            </h3>
             {pushResult ? (
               <span className="chip">{pushResult.result.batch_id.slice(0, 10)}</span>
             ) : null}
@@ -179,6 +205,16 @@ export function ApiIngestPage() {
           </div>
         </section>
       </div>
+      {duplicate?.existing_batch && (
+        <DuplicateLogModal
+          batch={duplicate.existing_batch}
+          matchedFiles={duplicate.matched_files}
+          busy={pushing}
+          onCancel={() => setDuplicate(null)}
+          onChoose={handlePush}
+          returnFocus={submitRef.current}
+        />
+      )}
     </div>
   );
 }

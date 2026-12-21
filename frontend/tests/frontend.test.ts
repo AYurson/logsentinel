@@ -4,6 +4,8 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { checkPushDuplicate, checkUploadDuplicate, clearAllBatches, pushLogs, uploadLogs } from '../src/api/client';
+import { DuplicateLogModal } from '../src/components/ui/DuplicateLogModal';
 import { RouteErrorBoundary } from '../src/App';
 import { RiskDomainBadge, SeverityBadge } from '../src/components/soc/Badges';
 import { computeLayeredPositions } from '../src/components/soc/graphLayout';
@@ -568,4 +570,65 @@ test('adjacent semantic severity and domain tokens maintain unmistakable percept
       }
     }
   }
+});
+
+test('重复日志弹窗展示旧批次、UTC 时间和三种选择', () => {
+  const html = renderToStaticMarkup(createElement(DuplicateLogModal, {
+    batch: {
+      batch_id: 'bat_12345678901234', name: '历史批次', mode: 'upload', platform: 'linux',
+      status: 'completed', total_events: 20, total_alerts: 3,
+      created_at: '2026-12-21T06:28:12Z', completed_at: null,
+    },
+    matchedFiles: ['Linux_2k.log'],
+    busy: false,
+    onChoose: () => {},
+    onCancel: () => {},
+  }));
+  for (const text of [
+    'role="dialog"', 'aria-modal="true"', '检测到重复日志',
+    '该日志已经上传过了，是否需要接在旧的日志批次上？',
+    '如果选择「否」，将新开一个批次记录。',
+    '历史批次', '事件 20 · 告警 3', '2026-12-21 06:28:12 UTC', 'Linux_2k.log',
+    '取消', '否，新开批次', '是，接到旧批次',
+  ]) assert.ok(html.includes(text), text);
+});
+
+test('上传与推送预检、追加、新建和清空使用约定的接口与字段', async (t) => {
+  const calls: RequestInit[] = [];
+  const routes: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    routes.push(`${init.method} ${url}`);
+    calls.push(init);
+    return Response.json({});
+  });
+
+  const files = [new File(['one'], 'a.log'), new File(['two'], 'b.log')];
+  await checkUploadDuplicate(files, 'auth');
+  await uploadLogs(files, { sourceType: 'auth', duplicateAction: 'append', targetBatchId: 'bat_old' });
+  const sample = { platform: 'android' as const, source_type: 'logcat' as const, host: 'pixel-6', lines: ['one'] };
+  await checkPushDuplicate(sample);
+  await pushLogs({ ...sample, duplicate_action: 'new' });
+  await pushLogs(sample, { duplicateAction: 'append', targetBatchId: 'bat_old' });
+  await clearAllBatches();
+
+  assert.deepEqual(routes, [
+    'POST /api/v1/ingest/upload/check', 'POST /api/v1/ingest/upload',
+    'POST /api/v1/ingest/push/check', 'POST /api/v1/ingest/push', 'POST /api/v1/ingest/push',
+    'DELETE /api/v1/batches',
+  ]);
+  const check = calls[0].body;
+  const upload = calls[1].body;
+  assert.ok(check instanceof FormData && upload instanceof FormData);
+  for (const form of [check, upload]) {
+    assert.deepEqual(form.getAll('files').map((file) => (file as File).name), ['a.log', 'b.log']);
+    assert.equal(form.get('source_type'), 'auth');
+  }
+  assert.equal(check.has('duplicate_action'), false);
+  assert.equal(upload.get('duplicate_action'), 'append');
+  assert.equal(upload.get('target_batch_id'), 'bat_old');
+  assert.deepEqual(JSON.parse(String(calls[2].body)), sample);
+  assert.deepEqual(JSON.parse(String(calls[3].body)), { ...sample, duplicate_action: 'new' });
+  assert.deepEqual(JSON.parse(String(calls[4].body)), {
+    ...sample, duplicate_action: 'append', target_batch_id: 'bat_old',
+  });
 });

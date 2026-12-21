@@ -6,7 +6,7 @@ import { BATCH_MODE_LABELS, BATCH_STATUS_META } from '../../lib/batch';
 import { cx, formatCount, formatUtcCompact } from '../../lib/format';
 
 export function BatchSelector() {
-  const { selectedBatchId, setSelectedBatchId, batches, batchesLoading, refreshBatches } = useSoc();
+  const { selectedBatchId, setSelectedBatchId, batches, batchesLoading, refreshBatches, openClearBatchesModal } = useSoc();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -32,7 +32,7 @@ export function BatchSelector() {
   useEffect(() => {
     if (!open) return;
     const items = () =>
-      Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? []);
+      Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"], [role="menuitem"]') ?? []);
 
     const rafId = window.requestAnimationFrame(() => {
       const list = items();
@@ -133,9 +133,23 @@ export function BatchSelector() {
         >
           <div className="flex items-center justify-between border-b border-line px-3 py-2">
             <span className="text-[11px] font-medium text-ink-muted">选择观察批次</span>
-            <span className="mono text-[11px] text-ink-faint">
+            <span className="mono ml-auto text-[11px] text-ink-faint">
               {batchesLoading ? '刷新中…' : `${batches.length} 个批次`}
             </span>
+            {batches.length > 0 && (
+              <button
+                type="button"
+                role="menuitem"
+                className="ml-3 text-[11px] text-ink-muted transition-colors hover:text-fg-critical"
+                onClick={() => {
+                  setOpen(false);
+                  triggerRef.current?.focus();
+                  openClearBatchesModal();
+                }}
+              >
+                清空
+              </button>
+            )}
           </div>
 
           <div className="max-h-[320px] overflow-y-auto">

@@ -13,6 +13,7 @@ export function BatchesPage() {
     batches,
     batchesLoading,
     refreshBatches,
+    openClearBatchesModal,
     bumpDataVersion,
   } = useSoc();
 
@@ -48,6 +49,7 @@ export function BatchesPage() {
           setSelectedBatchId(batchId);
           if (batchId) navigate('/');
         }}
+        onClear={openClearBatchesModal}
         onRefresh={() => void refreshBatches()}
         onViewLogs={(batchId) => {
           setSelectedBatchId(batchId);

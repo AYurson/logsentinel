@@ -13,6 +13,9 @@ import type {
   AlertPage,
   AlertQuery,
   BatchSummary,
+  ClearBatchesResult,
+  DuplicateAction,
+  DuplicateCheckResult,
   DashboardOverview,
   Incident,
   IncidentAnalysis,
@@ -236,7 +239,31 @@ export function deleteBatch(batchId: string): Promise<DeleteBatchResult> {
   return request<DeleteBatchResult>(`/batches/${encodeURIComponent(batchId)}`, { method: 'DELETE' });
 }
 
-export interface UploadLogsOptions {
+export function clearAllBatches(): Promise<ClearBatchesResult> {
+  return request('/batches', { method: 'DELETE' });
+}
+
+function uploadForm(files: File[], sourceType = 'auto') {
+  const form = new FormData();
+  for (const file of files) form.append('files', file, file.name);
+  form.append('source_type', sourceType);
+  return form;
+}
+
+export function checkUploadDuplicate(files: File[], sourceType = 'auto'): Promise<DuplicateCheckResult> {
+  return request('/ingest/upload/check', { method: 'POST', formData: uploadForm(files, sourceType) });
+}
+
+export function checkPushDuplicate(payload: IngestPushRequest): Promise<DuplicateCheckResult> {
+  return request('/ingest/push/check', { method: 'POST', json: payload });
+}
+
+interface DuplicateOptions {
+  duplicateAction?: DuplicateAction;
+  targetBatchId?: string;
+}
+
+export interface UploadLogsOptions extends DuplicateOptions {
   /** `auto`（默认）按内容置信度 + 文件名识别，也可显式指定 auth / syslog / auditd / logcat */
   sourceType?: string;
   batchName?: string;
@@ -251,11 +278,9 @@ export function uploadLogs(
   files: File[],
   options: UploadLogsOptions = {},
 ): Promise<IngestUploadResult> {
-  const form = new FormData();
-  for (const file of files) {
-    form.append('files', file, file.name);
-  }
-  form.append('source_type', options.sourceType ?? 'auto');
+  const form = uploadForm(files, options.sourceType);
+  if (options.duplicateAction) form.append('duplicate_action', options.duplicateAction);
+  if (options.targetBatchId) form.append('target_batch_id', options.targetBatchId);
   if (options.batchName) {
     form.append('batch_name', options.batchName);
   }
@@ -263,8 +288,18 @@ export function uploadLogs(
   return request<IngestUploadResult>('/ingest/upload', { method: 'POST', formData: form });
 }
 
-export function pushLogs(payload: IngestPushRequest): Promise<IngestUploadResult> {
-  return request<IngestUploadResult>('/ingest/push', { method: 'POST', json: payload });
+export function pushLogs(
+  payload: IngestPushRequest,
+  options: DuplicateOptions = {},
+): Promise<IngestUploadResult> {
+  return request('/ingest/push', {
+    method: 'POST',
+    json: {
+      ...payload,
+      duplicate_action: options.duplicateAction ?? payload.duplicate_action,
+      target_batch_id: options.targetBatchId ?? payload.target_batch_id,
+    },
+  });
 }
 
 export function listScenarios(): Promise<ScenarioManifest[]> {
