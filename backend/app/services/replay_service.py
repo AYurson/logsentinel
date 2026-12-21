@@ -23,6 +23,7 @@ import asyncio
 import json
 import math
 import threading
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -266,6 +267,24 @@ class ReplayService:
             state.pause_event.set()  # 解除挂起，让循环观察 stop 标志
         return self._session_dict(state)
 
+    def stop_all(self, timeout: float = 2.0) -> int:
+        """先唤醒并通知全部活动会话，再共享同一个等待期限。"""
+        deadline = time.monotonic() + timeout
+        with self._lock:
+            active = [
+                state for state in self._sessions.values()
+                if state.status in {"running", "paused"}
+            ]
+            for state in active:
+                state.stop_flag = True
+                state.pause_event.set()
+
+        for state in active:
+            thread = state.thread
+            if thread and thread.is_alive() and thread is not threading.current_thread():
+                thread.join(max(0.0, deadline - time.monotonic()))
+        return len(active)
+
     # ------------------------------------------------------------------ 会话状态
 
     def _get_state(self, session_id: str) -> _ReplayState | None:
@@ -370,11 +389,9 @@ class ReplayService:
             if state.stop_flag:
                 self._finish(state, rules, status="stopped")
                 return
-            while not state.pause_event.is_set():
-                if state.stop_flag:
-                    self._finish(state, rules, status="stopped")
-                    return
+            if not state.pause_event.is_set():
                 await asyncio.sleep(0.05)
+                continue
 
             chunk = events[index : index + chunk_size]
             session = self._session_factory()

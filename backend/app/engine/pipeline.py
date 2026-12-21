@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.domain.models import NormalizedEvent
@@ -35,7 +36,7 @@ from app.repositories.alert_repo import AlertRepository
 from app.repositories.batch_repo import BatchRepository
 from app.repositories.event_repo import EventRepository
 from app.repositories.incident_repo import IncidentRepository
-from app.repositories.orm_models import AlertORM
+from app.repositories.orm_models import AlertORM, NormalizedEventORM
 from app.repositories.rule_repo import RuleRepository
 
 #: 剧本目录内「文件名 → 解析器 source_type」的固定映射。
@@ -97,23 +98,29 @@ class IngestionPipeline:
         platform: str = "linux",
         default_host: str = "ubuntu-soc",
         default_year: int = 2026,
+        target_batch_id: str | None = None,
+        fingerprints: Sequence[dict[str, Any]] = (),
     ) -> PipelineResult:
         """解析并接入多源日志，完成「事件 → 告警 → 攻击链」全链路写入。
 
         Args:
             batch_name: 批次显示名（通常是剧本标题或上传文件名）。
             sources: ``[(source_type 提示或 None, 原始行列表), ...]``。
-            mode: ``upload`` / ``replay``。
+            mode: ``upload`` / ``push`` / ``replay``。
+            target_batch_id: 指定时只分析本次新增事件，批次统计按全量回填。
+            fingerprints: 与事件一并提交的来源指纹。
             platform: 批次平台标识（``linux`` / ``android``）。
             default_host: 日志行缺主机名时的兜底主机。
             default_year: RFC3164 时间戳缺年份时的补全年份。
         """
-        # ① 规则必须先入库：alerts.rule_id 外键依赖 rules 行
-        self.sync_rules_to_db()
+        batch = self._batch_repo.get(target_batch_id) if target_batch_id else None
+        if target_batch_id and batch is None:
+            raise KeyError(f"批次不存在: {target_batch_id}")
 
-        # ② 建批次并提交，让 batch_id 可用于事件的 batch_id 外键
-        batch = self._batch_repo.create(name=batch_name, mode=mode, platform=platform)
-        self._session.commit()
+        self.sync_rules_to_db()
+        if batch is None:
+            batch = self._batch_repo.create(name=batch_name, mode=mode, platform=platform)
+            self._session.commit()
 
         context = ParseContext(
             batch_id=batch.batch_id,
@@ -153,10 +160,18 @@ class IngestionPipeline:
             self._alert_repo.link_to_incident(incident.alert_ids, orm.incident_id)
 
         # ⑧ 批次统计收尾
+        self._batch_repo.add_source_fingerprints(batch.batch_id, fingerprints)
+        total_events, total_alerts = len(events), len(alerts)
+        if target_batch_id:
+            self._session.flush()
+            total_events = self._session.scalar(
+                select(func.count()).where(NormalizedEventORM.batch_id == batch.batch_id)
+            )
+            total_alerts = self._session.scalar(
+                select(func.count()).where(AlertORM.batch_id == batch.batch_id)
+            )
         self._batch_repo.update_stats(
-            batch.batch_id,
-            total_events=len(events),
-            total_alerts=len(alerts),
+            batch.batch_id, total_events=total_events, total_alerts=total_alerts
         )
         self._batch_repo.mark_completed(batch.batch_id)
         self._session.commit()

@@ -1,6 +1,6 @@
 """SQLAlchemy 2.0 ORM 表定义（严格对齐 ``docs/architecture.md`` 第 6 节）。
 
-7 张表：
+8 张表：
     1. ``ingest_batches``   批次
     2. ``normalized_events`` 归一化事件（+ 2 个复合索引）
     3. ``rules``            检测规则
@@ -8,6 +8,7 @@
     5. ``incidents``        跨日志攻击链事件（+ 1 个复合索引）
     6. ``alert_events``     告警 ↔ 证据事件关联（复合主键）
     7. ``system_settings``  系统运行期设置（KV，如自定义 LLM 端点）
+    8. ``batch_source_fingerprints`` 日志来源指纹
 
 4 个关键查询索引：
     ``idx_events_batch_ts`` / ``idx_events_source_domain`` /
@@ -30,6 +31,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -62,6 +64,29 @@ class IngestBatchORM(Base):
     )
     incidents: Mapped[list["IncidentORM"]] = relationship(
         back_populates="batch", cascade="all, delete-orphan"
+    )
+
+
+class BatchSourceFingerprintORM(Base):
+    """按批次保存解包后的日志内容指纹。"""
+
+    __tablename__ = "batch_source_fingerprints"
+    __table_args__ = (
+        UniqueConstraint("batch_id", "content_hash", name="uq_batch_source_hash"),
+        Index("idx_source_fp_hash", "content_hash"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    batch_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("ingest_batches.batch_id", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    filename: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    source_type: Mapped[str] = mapped_column(String(32), default="", nullable=False)
+    line_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
     )
 
 
@@ -220,6 +245,7 @@ class SystemSettingORM(Base):
 __all__ = [
     "AlertEventORM",
     "AlertORM",
+    "BatchSourceFingerprintORM",
     "IncidentORM",
     "IngestBatchORM",
     "NormalizedEventORM",

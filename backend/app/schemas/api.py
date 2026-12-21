@@ -46,6 +46,7 @@ IncidentStatus = Literal[
 AlertStatus = Literal["open", "acknowledged", "resolved"]
 # AttackStage 在前端为开放字符串联合（已确认取值 + string & {}），后端取 str。
 AttackStage = str
+DuplicateAction = Literal["new", "append"]
 BatchMode = Literal["upload", "replay", "push"]
 BatchStatus = Literal["pending", "running", "completed", "failed", "stopped"]
 # 前端 RuleType 为 'single' | 'threshold' | 'correlation'；
@@ -397,6 +398,17 @@ class ReplaySessionSchema(ApiModel):
     updated_at: UtcIsoDateTime
 
 
+class ClearBatchesResultSchema(ApiModel):
+    cleared: bool
+    deleted_count: int
+
+
+class DuplicateCheckResultSchema(ApiModel):
+    duplicate: bool
+    existing_batch: BatchSummarySchema | None = None
+    matched_files: list[str] = Field(default_factory=list)
+
+
 class IngestFileResultSchema(ApiModel):
     filename: str
     source_type: SourceType
@@ -407,6 +419,7 @@ class IngestFileResultSchema(ApiModel):
 
 class IngestUploadResultSchema(ApiModel):
     batch_id: str
+    appended: bool = False
     files: list[IngestFileResultSchema] = Field(default_factory=list)
     total_events: int
     total_alerts: int
@@ -420,6 +433,8 @@ class IngestPushRequest(ApiModel):
     source_type: SourceType
     host: str
     lines: list[str] = Field(default_factory=list)
+    duplicate_action: DuplicateAction = "new"
+    target_batch_id: str | None = None
 
 
 # ---------------------------------------------------------------------------

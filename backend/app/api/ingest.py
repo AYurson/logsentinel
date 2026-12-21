@@ -12,7 +12,11 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
+from functools import cached_property
+from hashlib import sha256
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
@@ -27,11 +31,14 @@ from app.parsers.registry import ParserRegistry, create_default_registry
 from app.repositories.batch_repo import BatchRepository
 from app.schemas.api import (
     BatchSummarySchema,
+    ClearBatchesResultSchema,
+    DuplicateAction,
+    DuplicateCheckResultSchema,
     IngestFileResultSchema,
     IngestPushRequest,
     IngestUploadResultSchema,
 )
-from app.services.replay_service import resolve_backend_path
+from app.services.replay_service import get_replay_service, resolve_backend_path
 
 router = APIRouter(tags=["ingest"])
 
@@ -151,17 +158,115 @@ def _build_pipeline(session: Session, registry: ParserRegistry) -> IngestionPipe
     return IngestionPipeline(session, registry, definitions)
 
 
-def _count_parsed(registry: ParserRegistry, hint: str, lines: list[str]) -> int:
-    """用真实解析器统计该文件可解析出的归一化事件数（``skipped = 总行数 - parsed``）。"""
-    if not lines:
-        return 0
-    parser = registry.get(hint)
-    return len(parser.parse_lines(lines, ParseContext(batch_id="pending")))
+@dataclass
+class _Source:
+    filename: str
+    hint: str
+    lines: list[str]
+    registry: ParserRegistry
+    push_name: str | None = None
+
+    @cached_property
+    def fingerprint(self) -> dict[str, Any]:
+        return {
+            "content_hash": sha256("\n".join(self.lines).encode("utf-8")).hexdigest(),
+            "filename": self.filename,
+            "source_type": self.hint,
+            "line_count": len(self.lines),
+        }
+
+    @cached_property
+    def stats(self) -> tuple[int, tuple[str, str] | None]:
+        """只保留解析数量和首末条原文，跳过未解析行。"""
+        parser = self.registry.get(self.hint)
+        events = parser.parse_lines(self.lines, ParseContext(batch_id="pending"))
+        if not events:
+            return 0, None
+        return len(events), (events[0].raw_log, events[-1].raw_log)
+
+    def result(self, parsed: int) -> IngestFileResultSchema:
+        return IngestFileResultSchema(
+            filename=self.filename, source_type=self.hint, lines=len(self.lines),
+            parsed=parsed, skipped=max(0, len(self.lines) - parsed),
+        )
 
 
-# ---------------------------------------------------------------------------
-# 路由
-# ---------------------------------------------------------------------------
+def _uploads(files: list[UploadFile], requested: str, registry: ParserRegistry) -> list[_Source]:
+    if not files:
+        raise HTTPException(status_code=400, detail="未提供任何文件")
+    sources = []
+    for upload in files:
+        filename = Path(upload.filename or "upload.log").name
+        lines = _read_lines(upload, filename)
+        hint = _resolve_source_hint(registry, filename, lines, requested)
+        sources.append(_Source(filename, hint, lines, registry))
+    return sources
+
+
+def _push(payload: IngestPushRequest, registry: ParserRegistry) -> _Source:
+    return _Source(
+        f"{payload.host}-{payload.source_type}.log", payload.source_type, payload.lines,
+        registry, push_name=f"push-{payload.source_type}@{payload.host}",
+    )
+
+
+def _check(session: Session, sources: list[_Source], mode: str) -> DuplicateCheckResultSchema:
+    repo = BatchRepository(session)
+    match = repo.find_duplicate_batch([src.fingerprint for src in sources], mode=mode)
+    if match is None:
+        # 每个历史批次必须独立匹配同一文件的名称、事件数和首末条原文。
+        for src in sources:
+            names = (src.push_name,) if src.push_name else (src.filename, Path(src.filename).stem)
+            count, edges = src.stats
+            candidate = repo.find_duplicate_batch(
+                (), mode=mode, fallback_names=names, parsed_event_count=count, edge_raw_logs=edges
+            )
+            if candidate is None:
+                continue
+            batch, _ = candidate
+            if match is None or (batch.created_at, batch.batch_id) > (
+                match[0].created_at, match[0].batch_id
+            ):
+                match = batch, [src.filename]
+            elif batch.batch_id == match[0].batch_id:
+                match[1].append(src.filename)
+    if match is None:
+        return DuplicateCheckResultSchema(duplicate=False)
+    return DuplicateCheckResultSchema(
+        duplicate=True, existing_batch=BatchSummarySchema.model_validate(match[0]),
+        matched_files=match[1],
+    )
+
+
+def _target(
+    session: Session, sources: list[_Source], mode: str,
+    action: DuplicateAction, batch_id: str | None,
+) -> str | None:
+    if action == "new":
+        return None
+    if batch_id:
+        if BatchRepository(session).get(batch_id) is None:
+            raise HTTPException(status_code=404, detail=f"批次不存在: {batch_id}")
+        return batch_id
+    existing = _check(session, sources, mode).existing_batch
+    return existing.batch_id if existing else None
+
+
+@router.post("/ingest/upload/check", response_model=DuplicateCheckResultSchema)
+def check_upload(
+    files: list[UploadFile] = File(...),
+    source_type: str = Form("auto"),
+    session: Session = Depends(get_db),
+) -> DuplicateCheckResultSchema:
+    sources = _uploads(files, _normalize_requested(source_type), create_default_registry())
+    return _check(session, sources, "upload")
+
+
+@router.post("/ingest/push/check", response_model=DuplicateCheckResultSchema)
+def check_push(
+    payload: IngestPushRequest, session: Session = Depends(get_db),
+) -> DuplicateCheckResultSchema:
+    return _check(session, [_push(payload, create_default_registry())], "push")
 
 
 @router.post("/ingest/upload", response_model=IngestUploadResultSchema)
@@ -170,6 +275,8 @@ def upload_logs(
     source_type: str = Form("auto"),
     batch_name: str | None = Form(None),
     platform: str = Form("linux"),
+    duplicate_action: DuplicateAction = Form("new"),
+    target_batch_id: str | None = Form(None),
     session: Session = Depends(get_db),
 ) -> IngestUploadResultSchema:
     """同步完成「解析 → 检测 → 关联」，一次请求产出事件 / 告警 / 攻击链。"""
@@ -180,49 +287,25 @@ def upload_logs(
             status_code=400,
             detail=f"不支持的 platform: {platform!r}（应为 {' / '.join(_KNOWN_PLATFORMS)}）",
         )
-    if not files:
-        raise HTTPException(status_code=400, detail="未提供任何文件")
-
     started_at = utcnow()
     registry = create_default_registry()
-    file_results: list[IngestFileResultSchema] = []
-    sources: list[tuple[str | None, list[str]]] = []
-
-    for upload in files:
-        filename = Path(upload.filename or "upload.log").name
-        lines = _read_lines(upload, filename)
-        hint = _resolve_source_hint(registry, filename, lines, requested)
-        parsed = _count_parsed(registry, hint, lines)
-        file_results.append(
-            IngestFileResultSchema(
-                filename=filename,
-                source_type=hint,
-                lines=len(lines),
-                parsed=parsed,
-                skipped=max(0, len(lines) - parsed),
-            )
-        )
-        if lines:
-            sources.append((hint, lines))
-
-    if (
-        platform_value == "linux"
-        and file_results
-        and all(item.source_type == "logcat" for item in file_results)
-    ):
+    sources = _uploads(files, requested, registry)
+    target = _target(session, sources, "upload", duplicate_action, target_batch_id)
+    file_results = [src.result(src.stats[0]) for src in sources]
+    if platform_value == "linux" and all(src.hint == "logcat" for src in sources):
         platform_value = "android"
 
-    pipeline = _build_pipeline(session, registry)
-    display_name = (batch_name or "").strip() or file_results[0].filename
-    result = pipeline.ingest_sources(
-        display_name,
-        sources,
+    result = _build_pipeline(session, registry).ingest_sources(
+        (batch_name or "").strip() or sources[0].filename,
+        [(src.hint, src.lines) for src in sources if src.lines],
         mode="upload",
         platform=platform_value,
+        target_batch_id=target,
+        fingerprints=[src.fingerprint for src in sources],
     )
-
     return IngestUploadResultSchema(
         batch_id=result.batch_id,
+        appended=target is not None,
         files=file_results,
         total_events=result.events_ingested,
         total_alerts=result.alerts_created,
@@ -237,39 +320,38 @@ def push_logs(
     payload: IngestPushRequest,
     session: Session = Depends(get_db),
 ) -> IngestUploadResultSchema:
-    """接入客户端直推的日志行（Android / 自定义采集器），完成同样的全链路分析。"""
+    """接入客户端直推的日志行（Android / 自定义采集器）。"""
     started_at = utcnow()
     registry = create_default_registry()
-    pipeline = _build_pipeline(session, registry)
-
-    source = str(payload.source_type)
-    lines = [str(line) for line in payload.lines]
-    result = pipeline.ingest_sources(
-        f"push-{source}@{payload.host}",
-        [(source, lines)],
+    src = _push(payload, registry)
+    target = _target(session, [src], "push", payload.duplicate_action, payload.target_batch_id)
+    result = _build_pipeline(session, registry).ingest_sources(
+        src.push_name or src.filename,
+        [(src.hint, src.lines)],
         mode="push",
-        platform=str(payload.platform),
+        platform=payload.platform,
         default_host=payload.host,
+        target_batch_id=target,
+        fingerprints=[src.fingerprint],
     )
-
-    parsed = result.events_ingested
     return IngestUploadResultSchema(
         batch_id=result.batch_id,
-        files=[
-            IngestFileResultSchema(
-                filename=f"{payload.host}-{source}.log",
-                source_type=source,
-                lines=len(lines),
-                parsed=parsed,
-                skipped=max(0, len(lines) - parsed),
-            )
-        ],
-        total_events=parsed,
+        appended=target is not None,
+        files=[src.result(result.events_ingested)],
+        total_events=result.events_ingested,
         total_alerts=result.alerts_created,
         total_incidents=result.incidents_created,
         started_at=started_at,
         completed_at=utcnow(),
     )
+
+
+@router.delete("/batches", response_model=ClearBatchesResultSchema)
+def clear_batches(session: Session = Depends(get_db)) -> ClearBatchesResultSchema:
+    get_replay_service().stop_all()
+    deleted_count = BatchRepository(session).clear_all()
+    session.commit()
+    return ClearBatchesResultSchema(cleared=True, deleted_count=deleted_count)
 
 
 @router.get("/batches", response_model=list[BatchSummarySchema])

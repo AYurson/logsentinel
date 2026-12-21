@@ -7,13 +7,18 @@
 
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Any, Sequence
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
-from app.repositories.orm_models import IngestBatchORM
+from app.repositories.orm_models import (
+    BatchSourceFingerprintORM,
+    IngestBatchORM,
+    NormalizedEventORM,
+)
 
 
 def _new_batch_id() -> str:
@@ -95,6 +100,67 @@ class BatchRepository:
         batch.completed_at = utcnow()
         self._session.flush()
         return batch
+
+    def clear_all(self) -> int:
+        """由 SQLite 外键级联删除批次数据，rowcount 只统计父行。"""
+        return self._session.execute(delete(IngestBatchORM)).rowcount
+
+    def add_source_fingerprints(
+        self, batch_id: str, fingerprints: Sequence[dict[str, Any]]
+    ) -> None:
+        if fingerprints:
+            stmt = insert(BatchSourceFingerprintORM).on_conflict_do_nothing(
+                index_elements=["batch_id", "content_hash"]
+            )
+            self._session.execute(stmt, [dict(fp, batch_id=batch_id) for fp in fingerprints])
+
+    def find_duplicate_batch(
+        self,
+        fingerprints: Sequence[dict[str, Any]],
+        *,
+        mode: str,
+        fallback_names: Sequence[str] = (),
+        parsed_event_count: int | None = None,
+        edge_raw_logs: tuple[str, str] | None = None,
+    ) -> tuple[IngestBatchORM, list[str]] | None:
+        """优先按内容取最新批次，仅对无指纹的历史批次核对名称、数量和首末行。"""
+        fp = BatchSourceFingerprintORM
+        batch = IngestBatchORM
+        newest = (batch.created_at.desc(), batch.batch_id.desc())
+        hashes = {item["content_hash"] for item in fingerprints}
+        if hashes:
+            match = self._session.scalar(
+                select(batch).join(fp).where(fp.content_hash.in_(hashes))
+                .order_by(*newest).limit(1)
+            )
+            if match is not None:
+                matched = set(self._session.scalars(
+                    select(fp.content_hash).where(
+                        fp.batch_id == match.batch_id, fp.content_hash.in_(hashes)
+                    )
+                ))
+                return match, [
+                    item["filename"] for item in fingerprints if item["content_hash"] in matched
+                ]
+
+        if not fallback_names or (parsed_event_count or 0) <= 0 or edge_raw_logs is None:
+            return None
+        candidates = select(batch).where(
+            batch.mode == mode,
+            batch.name.in_(fallback_names),
+            batch.total_events == parsed_event_count,
+            ~select(fp.id).where(fp.batch_id == batch.batch_id).exists(),
+        ).order_by(*newest)
+        event = NormalizedEventORM
+        for candidate in self._session.scalars(candidates):
+            logs = select(event.raw_log).where(event.batch_id == candidate.batch_id).limit(1)
+            edges = (
+                self._session.scalar(logs.order_by(event.line_number)),
+                self._session.scalar(logs.order_by(event.line_number.desc())),
+            )
+            if edges == edge_raw_logs:
+                return candidate, [fingerprints[0]["filename"] if fingerprints else fallback_names[0]]
+        return None
 
     def delete(self, batch_id: str) -> bool:
         """删除批次（ORM 级联清理其事件 / 告警 / 攻击链）。返回是否真的存在。"""
