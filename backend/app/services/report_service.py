@@ -35,9 +35,82 @@ VALID_FORMATS = ("markdown", "html")
 #: 高危级别集合（用于统计 high_severity_incidents）。
 _HIGH_SEVERITY = frozenset({"high", "critical"})
 
+_SEVERITY_LABELS: dict[str, str] = {
+    "critical": "危急",
+    "high": "高危",
+    "medium": "中危",
+    "low": "低危",
+    "info": "信息",
+}
+_DOMAIN_LABELS: dict[str, str] = {
+    "security": "安全威胁",
+    "privacy": "隐私侵犯",
+    "neutral": "正常基线",
+}
+_STATUS_LABELS: dict[str, str] = {
+    "open": "待处置",
+    "investigating": "调查中",
+    "confirmed": "已确认",
+    "false_positive": "误报",
+    "resolved": "已处置",
+}
+_MODE_LABELS: dict[str, str] = {
+    "upload": "上传",
+    "replay": "回放",
+    "push": "推送",
+}
+_BATCH_STATUS_LABELS: dict[str, str] = {
+    "pending": "待处理",
+    "running": "运行中",
+    "completed": "已完成",
+    "failed": "失败",
+    "stopped": "已停止",
+}
+_STAGE_LABELS: dict[str, str] = {
+    "initial_access": "初始访问",
+    "privilege_escalation": "提权",
+    "execution": "恶意执行",
+    "persistence": "持久化",
+    "privacy_collection": "隐私采集",
+    "exfiltration": "外传",
+}
+_ANALYSIS_SOURCE_LABELS: dict[str, str] = {
+    "openai_compatible": "AI 研判",
+    "template_fallback": "离线模板研判",
+}
+_PLATFORM_LABELS: dict[str, str] = {
+    "linux": "Linux",
+    "android": "Android",
+}
+
 
 def _iso(value: datetime | None) -> str | None:
-    return value.isoformat() if isinstance(value, datetime) else None
+    if not isinstance(value, datetime):
+        return None
+    return value.strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
+def _shift_markdown_headings(markdown_text: str, offset: int = 2) -> str:
+    """将 Markdown 正文标题层级下移，避免嵌在报告三级标题下时出现层级倒挂。"""
+    if not markdown_text or offset <= 0:
+        return markdown_text
+    lines = markdown_text.split("\n")
+    in_fence = False
+    shifted: list[str] = []
+    for line in lines:
+        stripped = line.lstrip()
+        if stripped.startswith("```"):
+            in_fence = not in_fence
+            shifted.append(line)
+            continue
+        if not in_fence:
+            match = _HEADING_RE.match(stripped)
+            if match:
+                level = min(6, len(match.group(1)) + offset)
+                shifted.append(f"{'#' * level} {match.group(2)}")
+                continue
+        shifted.append(line)
+    return "\n".join(shifted)
 
 
 # ------------------------------------------------------------------ Markdown 渲染
@@ -282,6 +355,8 @@ class ReportService:
         environment = Environment(
             loader=FileSystemLoader(str(TEMPLATES_DIR)),
             autoescape=select_autoescape(["html"]),
+            trim_blocks=True,
+            lstrip_blocks=True,
         )
         template_name = "report.md.j2" if normalized == "markdown" else "report.html.j2"
         template = environment.get_template(template_name)
@@ -394,10 +469,14 @@ class ReportService:
     def _batch_context(batch: IngestBatchORM) -> dict[str, Any]:
         return {
             "batch_id": batch.batch_id,
+            "batch_id_short": batch.batch_id[:12],
             "name": batch.name,
             "mode": batch.mode,
+            "mode_label": _MODE_LABELS.get(batch.mode, batch.mode),
             "platform": batch.platform,
+            "platform_label": _PLATFORM_LABELS.get(batch.platform, batch.platform),
             "status": batch.status,
+            "status_label": _BATCH_STATUS_LABELS.get(batch.status, batch.status),
             "total_events": int(batch.total_events or 0),
             "total_alerts": int(batch.total_alerts or 0),
             "created_at": _iso(batch.created_at),
@@ -412,19 +491,37 @@ class ReportService:
         evidence: list[dict[str, Any]],
     ) -> dict[str, Any]:
         analysis_markdown = incident.analysis_markdown
+        raw_stages = list(incident.stages_json or [])
+        analysis_has_remediation = bool(
+            analysis_markdown and ("处置" in analysis_markdown or "加固" in analysis_markdown)
+        )
         return {
             "incident_id": incident.incident_id,
+            "incident_id_short": incident.incident_id[:12],
             "title": incident.title,
             "risk_domain": incident.risk_domain,
+            "risk_domain_label": _DOMAIN_LABELS.get(incident.risk_domain, incident.risk_domain),
             "severity": incident.severity,
+            "severity_label": _SEVERITY_LABELS.get(incident.severity, incident.severity),
             "status": incident.status,
+            "status_label": _STATUS_LABELS.get(incident.status, incident.status),
             "host": incident.host,
-            "stages": list(incident.stages_json or []),
+            "stages": [_STAGE_LABELS.get(str(st), str(st)) for st in raw_stages],
             "summary": incident.summary,
             "first_seen": _iso(incident.first_seen),
             "last_seen": _iso(incident.last_seen),
             "analysis_source": incident.analysis_source,
-            "analysis_markdown": analysis_markdown,
+            "analysis_source_label": (
+                _ANALYSIS_SOURCE_LABELS.get(incident.analysis_source, incident.analysis_source)
+                if incident.analysis_source
+                else "未研判"
+            ),
+            "analysis_markdown": (
+                _shift_markdown_headings(analysis_markdown, offset=2)
+                if analysis_markdown
+                else None
+            ),
+            "analysis_has_remediation": analysis_has_remediation,
             "analysis_html": (
                 render_markdown_to_html(analysis_markdown) if analysis_markdown else ""
             ),
@@ -437,12 +534,15 @@ class ReportService:
     def _alert_context(alert: AlertORM) -> dict[str, Any]:
         return {
             "alert_id": alert.alert_id,
+            "alert_id_short": alert.alert_id[:12],
             "batch_id": alert.batch_id,
             "rule_id": alert.rule_id,
             "incident_id": alert.incident_id,
             "title": alert.title,
             "risk_domain": alert.risk_domain,
+            "risk_domain_label": _DOMAIN_LABELS.get(alert.risk_domain, alert.risk_domain),
             "severity": alert.severity,
+            "severity_label": _SEVERITY_LABELS.get(alert.severity, alert.severity),
             "stage": alert.stage,
             "status": alert.status,
             "host": alert.host,
@@ -459,10 +559,13 @@ class ReportService:
         detail = dict(alert.detail_json or {})
         return {
             "alert_id": alert.alert_id,
+            "alert_id_short": alert.alert_id[:12],
             "rule_id": alert.rule_id,
             "title": alert.title,
             "risk_domain": alert.risk_domain,
+            "risk_domain_label": _DOMAIN_LABELS.get(alert.risk_domain, alert.risk_domain),
             "severity": alert.severity,
+            "severity_label": _SEVERITY_LABELS.get(alert.severity, alert.severity),
             "stage": alert.stage,
             "host": alert.host,
             "actor_summary": alert.actor_summary,
@@ -474,15 +577,14 @@ class ReportService:
         }
 
     def _collect_incident_evidence(self, alerts: Sequence[AlertORM]) -> list[dict[str, Any]]:
-        """汇总一条攻击链下全部告警的证据行（按 ``(alert, event)`` 去重，按时间升序）。"""
-        seen: set[tuple[str, str]] = set()
+        """汇总一条攻击链下全部告警的证据行（按 ``event_id`` 全局去重，按时间升序）。"""
+        seen: set[str] = set()
         collected: list[tuple[NormalizedEventORM, str]] = []
         for alert in alerts:
             for event in self._alert_repo.get_evidence_events(alert.alert_id):
-                key = (alert.alert_id, event.event_id)
-                if key in seen:
+                if event.event_id in seen:
                     continue
-                seen.add(key)
+                seen.add(event.event_id)
                 collected.append((event, alert.alert_id))
         collected.sort(key=lambda pair: (pair[0].timestamp, pair[0].event_id))
         return [self._evidence_context(event, alert_id) for event, alert_id in collected]

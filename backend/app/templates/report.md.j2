@@ -1,132 +1,99 @@
-{#- LogSentinel 安全与隐私审计报告 · Markdown 模板
-    上下文变量：title, generated_at, scope_label, security_score,
-    summary(total_events,total_alerts,security_alerts,privacy_alerts,total_incidents,high_severity_incidents),
-    batches, incidents[], standalone_alerts[] -#}
+{#- LogSentinel 安全与隐私审计报告 · Markdown 模板（去冗余、无 emoji、标准 GFM） -#}
 # {{ title }}
 
-> **报告范围**：{{ scope_label }}
-> **生成时间（UTC）**：{{ generated_at }}
-> **综合安全评分**：{% if security_score is not none %}**{{ security_score }} / 100**{% else %}—{% endif %}
+- 范围：{{ scope_label }}
+- 生成时间：{{ generated_at }}
+- 综合安全评分：{% if security_score is not none %}{{ security_score }} / 100{% else %}—{% endif %}
 
----
 
-## 一、总体结论
+## 总体结论
 
 {% if (summary.total_alerts | default(0)) == 0 and (summary.total_incidents | default(0)) == 0 %}
-### ✅ 零告警安全基线结论
+### 零告警安全基线结论
 
-本次审计覆盖 **{{ summary.total_events | default(0) }}** 条归一化日志事件，检测引擎与关联规则库
-**未触发任何安全或隐私告警，亦未关联出任何 Incident**。
-
-- 未发现暴力破解、提权、敏感文件越权访问等安全威胁迹象；
-- 未发现设备数据越权采集、剪贴板读取、后台数据访问等隐私侵犯迹象;
-- 当前日志样本符合正常运维基线，可判定为 **低风险（安全基线达标）**。
-
-建议保持现有规则库在线，按计划周期复扫新批次日志。
+本次审计覆盖 {{ summary.total_events | default(0) }} 条日志事件，未触发任何安全或隐私告警，也未关联出事件链。当前样本符合正常运维基线。
 {% else %}
-本次审计共处理 **{{ summary.total_events | default(0) }}** 条归一化事件，触发
-**{{ summary.total_alerts | default(0) }}** 条告警（安全域 {{ summary.security_alerts | default(0) }} 条 /
-隐私域 {{ summary.privacy_alerts | default(0) }} 条），跨日志关联出
-**{{ summary.total_incidents | default(0) }}** 起事件（Incident），其中高危
-（high / critical）**{{ summary.high_severity_incidents | default(0) }}** 起。
-{% if summary.high_severity_incidents | default(0) > 0 %}
-存在需要立即处置的高危事件，请优先查看下文事件详情与处置建议。
-{% elif summary.total_incidents | default(0) > 0 %}
-存在已关联成链的中低危事件，建议按处置建议逐项闭环。
-{% else %}
-告警均为独立命中、尚未关联成链，建议结合上下文人工复核。
-{% endif %}
+本次审计共分析 {{ summary.total_events | default(0) }} 条日志事件，命中 {{ summary.total_alerts | default(0) }} 条告警（安全威胁 {{ summary.security_alerts | default(0) }} 条、隐私侵犯 {{ summary.privacy_alerts | default(0) }} 条），关联事件 {{ summary.total_incidents | default(0) }} 起，其中危急/高危 {{ summary.high_severity_incidents | default(0) }} 起。
 {% endif %}
 
-## 二、分析批次
+## 分析批次
 
 {% if batches and batches | length > 0 %}
-| 批次 ID | 名称 | 模式 | 平台 | 状态 | 事件数 | 告警数 | 创建时间 | 完成时间 |
-| --- | --- | --- | --- | --- | ---: | ---: | --- | --- |
+| 批次 | 来源 | 平台 | 状态 | 事件数 | 告警数 | 创建时间 |
+| --- | --- | --- | --- | ---: | ---: | --- |
 {% for b in batches %}
-| `{{ b.batch_id }}` | {{ b.name }} | {{ b.mode }} | {{ b.platform }} | {{ b.status }} | {{ b.total_events }} | {{ b.total_alerts }} | {{ b.created_at }} | {{ b.completed_at | default('—', true) }} |
+| {{ b.name }} (`{{ b.batch_id_short }}`) | {{ b.mode_label }} | {{ b.platform_label }} | {{ b.status_label }} | {{ b.total_events }} | {{ b.total_alerts }} | {{ b.created_at }} |
 {% endfor %}
 {% else %}
-_本报告未限定具体批次，统计范围为全部批次；无批次明细。_
+当前范围内无批次记录。
 {% endif %}
 
-## 三、安全与隐私事件（Incident）
+## 事件详情
 
 {% if incidents and incidents | length > 0 %}
-共 {{ incidents | length }} 起，按风险等级排列如下。
-
 {% for inc in incidents %}
-### 3.{{ loop.index }} {{ inc.title }}
+### {{ inc.title }}
 
-| 属性 | 值 |
+| 项目 | 内容 |
 | --- | --- |
 | 事件 ID | `{{ inc.incident_id }}` |
-| 风险域 | {% if inc.risk_domain == 'security' %}🔴 安全威胁{% elif inc.risk_domain == 'privacy' %}🟣 隐私侵犯{% else %}⚪ 中性{% endif %} |
-| 严重等级 | **{{ inc.severity | upper }}** |
-| 处置状态 | {{ inc.status }} |
+| 风险域 | {{ inc.risk_domain_label }} |
+| 严重等级 | {{ inc.severity_label }} |
+| 处置状态 | {{ inc.status_label }} |
 | 受影响主机 | `{{ inc.host }}` |
 | 攻击阶段 | {% if inc.stages %}{{ inc.stages | join(' → ') }}{% else %}—{% endif %} |
-| 首次发现 | {{ inc.first_seen }} |
-| 最近活动 | {{ inc.last_seen }} |
-| 研判来源 | {{ inc.analysis_source | default('未研判', true) }} |
+| 时间范围 | {{ inc.first_seen }} 至 {{ inc.last_seen }} |
+| 研判来源 | {{ inc.analysis_source_label }} |
 
-**事件摘要**：{{ inc.summary }}
+{{ inc.summary }}
 
 {% if inc.analysis_markdown %}
-#### 深度研判
-
 {{ inc.analysis_markdown }}
 
 {% endif %}
 {% if inc.alerts and inc.alerts | length > 0 %}
-**关联告警（{{ inc.alerts | length }} 条）**：
+#### 关联告警（{{ inc.alerts | length }} 条）
 
+| 级别 | 告警 | 主体 | 目标 | 事件数 |
+| --- | --- | --- | --- | ---: |
 {% for a in inc.alerts %}
-- [{{ a.severity }}] {{ a.title }} — 主机 `{{ a.host }}`，主体 *{{ a.actor_summary }}*，目标 `{{ a.target_summary }}`，事件 {{ a.event_count }} 条（{{ a.first_seen }} ~ {{ a.last_seen }}）
+| {{ a.severity_label }} | {{ a.title }} | {{ a.actor_summary }} | `{{ a.target_summary }}` | {{ a.event_count }} |
 {% endfor %}
-{% endif %}
 
+{% endif %}
 {% if inc.evidence and inc.evidence | length > 0 %}
-**关键证据（原始日志摘录）**：
+#### 原始日志证据
 
 ```log
 {% for e in inc.evidence %}
 [{{ e.timestamp }}] L{{ e.line_number }} {{ e.raw_log }}
 {% endfor %}
 ```
+
 {% endif %}
+{% if not inc.analysis_has_remediation %}
+#### 处置与加固建议
 
 {% if inc.remediations and inc.remediations | length > 0 %}
-**处置与加固建议**：
-
 {% for r in inc.remediations %}
 {{ loop.index }}. {{ r }}
 {% endfor %}
 {% else %}
-**处置与加固建议**：暂无规则内置建议，建议按事件摘要人工处置。
+暂无内置建议，请结合事件详情人工处置。
 {% endif %}
 
----
-
+{% endif %}
 {% endfor %}
 {% else %}
-_本范围内未关联出任何 Incident。_{% if (summary.total_alerts | default(0)) == 0 %} 结合零告警结果，符合安全基线结论。{% endif %}
-
+当前范围内未关联出事件链。
 {% endif %}
-## 四、独立告警（未关联成链）
 
 {% if standalone_alerts and standalone_alerts | length > 0 %}
-| 告警 ID | 严重度 | 风险域 | 标题 | 主机 | 主体 | 目标 | 首次发现 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
+## 独立告警
+
+| 级别 | 风险域 | 标题 | 主机 | 目标 | 首次发现 |
+| --- | --- | --- | --- | --- | --- |
 {% for a in standalone_alerts %}
-| `{{ a.alert_id }}` | {{ a.severity }} | {{ a.risk_domain }} | {{ a.title }} | `{{ a.host }}` | {{ a.actor_summary }} | `{{ a.target_summary }}` | {{ a.first_seen }} |
+| {{ a.severity_label }} | {{ a.risk_domain_label }} | {{ a.title }} | `{{ a.host }}` | `{{ a.target_summary }}` | {{ a.first_seen }} |
 {% endfor %}
-{% else %}
-_无独立告警。_
 {% endif %}
-
-## 五、附录
-
-- 评分口径：综合安全评分 0–100，越高越安全；由批次数量的告警密度、严重度加权与高危事件占比推导。
-- 枚举口径：severity ∈ info/low/medium/high/critical；risk_domain ∈ security/privacy/neutral。
-- 本报告由 LogSentinel 自动生成（模板渲染），时间字段均为 ISO-8601 UTC。

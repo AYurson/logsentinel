@@ -37,3 +37,13 @@
   - 浅色徽章按语义区分底色与边框：`危急` 为实心绯红底 `#c50f1f` + 纯白字/白点，`高危` 为暖琥珀浅底 `#fff4e5` + `#d97706` 边，`中危` 为淡暖黄底 `#fff9e6` + `#d49a00` 边，`安全威胁` 为淡红底 `#fde7e9` + `#e81123` 边，`隐私侵犯` 为 Fluent 浅蓝底 `#eff6fc` + `#0078d4` 边，`正常基线` 为浅翠绿底 `#dff6dd` + `#107c41` 边（由 `frontend/tests/frontend.test.ts` 的色相与 CIELAB $\Delta E$ 自动化测试守卫）。
 - **图表随主题实时重绘**：`chart.ts` 通过 `getChartColors(theme)`、`getSourceColors(theme)`、`getRiskDomainChartColors(theme)`、`getGraphCategoryVisuals(theme)`、`chartFonts(theme)` 与 `chartTooltipStyle(theme)` 提供双主题配置；浅色 Tooltip 为 `rgba(255,255,255,0.88)` + `blur(20px)` + `#d1d1d1` 边框 + 轻阴影，面积图保持无渐变纯色浅洗。
 - **双主题严格隔离**：`CHART_COLORS / SOURCE_COLORS / RISK_DOMAIN_CHART_COLORS / GRAPH_CATEGORY_VISUALS` 及默认函数参数指向当前 macOS 暗色毛玻璃色板；所有暗色专属样式限定在 `html[data-theme='dark']` / `dark:` 下，所有浅色云母 Fluent 样式限定在 `html[data-theme='light']` / `theme === 'light'` 下，互不泄漏。
+
+## 5. 导出报告规范（Markdown / HTML 去 AI 味）
+- **扁平文档版式，拒绝大屏套娃与装饰**：
+  - HTML 报告使用中性深灰暗色屏幕阅读样式（`#1c1c1e` / `#2c2c2e` / `1px` 细线）与纯白深灰打印样式（`@media print`：`#ffffff` / `#201f1e` / `#d1d1d1`，隐私域使用 `#0078d4` / `#004578`，**严禁任何紫色/洋红**）；
+  - 禁用渐变背景、`border-left`/`border-top` 彩色粗竖条/顶条、emoji（如 `🛡️`、`✅`、`🔴`、`🟣`、`⚪`）以及 `▍` / `◆` 等装饰伪元素；
+  - HTML 全页最多 4 级字号（`24px` / `18px` / `14px` / `12px`，最小 `12px`）；事件块最多一层容器边框，表格直接置于背景并包裹 `.table-scroll` 确保手机 `390px` 零横向溢出。
+- **中文直白、去重复、标准排版**：
+  - 统一使用 `日志事件`（禁用 `归一化事件`），全部枚举值（来源、平台、批次状态、处置状态、严重等级、风险域、攻击阶段、研判来源）映射为中文，时间统一 `YYYY-MM-DD HH:MM:SS UTC`；
+  - 证据日志按 `event_id` 全局去重；深度研判正文已含处置/加固建议时不再重复输出第二份内置建议清单；
+  - Markdown 开启 `trim_blocks` / `lstrip_blocks`，表格表头与数据行之间、日志代码块行与行之间无多余空行，嵌在 `### 事件` 下的研判标题自动下移两级，删除无信息增量的「附录」套话。
