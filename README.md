@@ -1,6 +1,6 @@
 # LogSentinel — Linux 主机安全入侵与隐私侵犯分析平台
 
-> 软件工程课程结课项目（单人独立交付，14 Days）。聚焦 **Linux 主机日志（`auth.log` / `syslog` / `auditd`）的行为级安全入侵与隐私侵犯分析**，端到端流程跑通、答辩可视化效果与工程质量并重；二期 **Android 设备日志（logcat）** 已在架构层预留契约扩展点。
+> 聚焦 **Linux 主机日志（`auth.log` / `syslog` / `auditd`）的行为级安全入侵与隐私侵犯分析**，支持端到端离线复现、攻击链关联可视化与双格式审计报告导出；架构层已预留 **Android 设备日志（logcat）** 契约扩展点。
 
 ## 1. 项目简介与定位
 
@@ -22,7 +22,7 @@ LogSentinel 是一个可 **离线一键复现** 的日志安全与隐私分析�
 | **13 条声明式 YAML 规则** | 单条匹配（`single`）、滑动时间窗聚合（`threshold`/`sequence`）、跨日志攻击链关联（`correlation`）三类规则全部外置 YAML，服务启动幂等同步入库，支持前端在线启停与阈值微调且不惧重启。 |
 | **事件时间确定性 + 跨日志攻击链** | 所有窗口聚合与关联均基于日志事件自身时间戳而非墙钟时间——离线批量上传与 20 倍速实时回放产出完全一致的告警与 Kill Chain Incident（如 `SEC-001 爆破 → SEC-003 提权 → PRIV-001 窃取` 自动合并为一条 Critical 攻击链）。 |
 | **无重叠杀伤链主体-资源关系图谱** | `IncidentGraphService` 输出 ECharts Graph 可直接渲染的 `nodes/links/categories`（ip / user / process / file / device 五类节点、有向语义边），点击节点联动右侧原始日志证据高亮。 |
-| **OpenAI 兼容研判 + 离线模板无缝降级** | 可接 OpenAI / DeepSeek / Ollama；无 Key、断网、超时自动降级为同样四段结构（定性定级 / 链路复盘 / 影响评估 / 处置建议）的本地模板研判，界面以徽标明确标注来源，零答辩翻车风险。 |
+| **OpenAI 兼容研判 + 离线模板无缝降级** | 可接 OpenAI / DeepSeek / Ollama；无 Key、断网、超时自动降级为同样四段结构（定性定级 / 链路复盘 / 影响评估 / 处置建议）的本地模板研判，界面以徽标明确标注来源，保障离线环境稳定可用。 |
 | **Markdown / HTML 双格式审计报告** | `GET /api/v1/reports/export?format=markdown|html` 一键导出自包含、可直接打印的完整安全与隐私审计报告，含综合安全评分与逐条告警证据。 |
 | **三套高仿真场景包 + 零误报基线** | 确定性生成器内置 `scenario_intrusion_privacy`、`scenario_stealth_privacy`、`scenario_normal_baseline`（正常运维 + 零散低频探测，断言 0 高危告警），并兼容导入真实 Ubuntu / CentOS 原生日志。 |
 
@@ -48,7 +48,7 @@ cd frontend && npm install && cd ..
 # frontend -> http://localhost:5173
 ```
 
-### 答辩单端口离线演示（推荐）
+### 单端口离线运行（推荐）
 
 ```bash
 ./scripts/demo.sh
@@ -70,21 +70,21 @@ LOGSENTINEL_LLM_TIMEOUT=15
 
 - `API_KEY` 为空、网络不可达、HTTP 非 200 或超过 `TIMEOUT` 秒 → 自动切换 `TemplateAnalyst`，返回 `analysis_source: "template_fallback"`。
 - 凭据只在本机读取，`GET /api/v1/system/capabilities` 仅暴露脱敏的连接状态与模型名，**绝不回传 API Key**。
-- **答辩现场不配置任何一项也能全流程演示。**
+- **不配置任何 LLM 参数也能完整运行全流程。**
 
-## 5. 3 分钟课程答辩演示脚本
+## 5. 快速演示流程
 
-| 时间点 | 操作 | 讲解要点 |
+| 时间点 | 操作 | 演示要点 |
 | :--- | :--- | :--- |
-| **0:00–0:20** | 拔网线终端执行 `./scripts/demo.sh`，打开 http://localhost:8000 | 零依赖离线一键复现：SQLite WAL、免 Docker、免数据库、单端口托管。 |
+| **0:00–0:20** | 终端执行 `./scripts/demo.sh`，打开 http://localhost:8000 | 零依赖离线一键启动：SQLite WAL、免 Docker、免数据库、单端口托管。 |
 | **0:20–0:50** | 「日志接入与回放」页选 `scenario_intrusion_privacy`，倍速 5x 一键回放 | 三源日志按事件时间实时注入，SSE 推送进度、告警与攻击链更新。 |
 | **0:50–1:20** | 切到「态势总览大屏」 | KPI 评分随回放跳动、安全/隐私双色趋势曲线、Top 攻击源 IP 与 Top 受访敏感资源、实时告警滚动流。 |
 | **1:20–2:00** | 「事件中心」点开唯一 Critical Incident | ① 跨三源攻击链时间线（爆破→提权→窃取）；② ECharts 主体-资源关系图谱，点击 `python3` 节点右侧同步高亮原始 auditd 证据行；③ 点「一键研判」展示离线模板四段结构化结论（徽标注明本地兜底）；④ 点「导出报告」下载 Markdown 与 HTML 双格式审计报告。 |
-| **2:00–2:20** | 回放 `scenario_normal_baseline` | 正常运维基线 + 零散低频探测触发 **0 条告警、0 条攻击链**，直接证明低误报控制能力。 |
+| **2:00–2:20** | 回放 `scenario_normal_baseline` | 正常运维基线 + 零散低频探测触发 **0 条告警、0 条攻击链**，验证低误报控制能力。 |
 | **2:20–2:40** | 演示 Android logcat 一键推送 | 按「日志接入」页 curl 示例把 `datasets/android_sample/sample_logcat.log` POST 到 `/api/v1/ingest/push`，命中 `ANDR-001` 隐私告警——不改一行引擎代码即接入新平台，验证 OCP 扩展性。 |
-| **2:40–3:00** | 「规则管理 Studio」把 `SEC-001` 阈值 5→8 并即时保存 | 声明式 YAML 规则在线启停与调参即刻生效，收尾强调 13 条规则、分层架构与五大设计模式（详见 docs/architecture.md）。 |
+| **2:40–3:00** | 「规则管理 Studio」把 `SEC-001` 阈值 5→8 并即时保存 | 声明式 YAML 规则在线启停与调参即刻生效；更多分层与设计模式说明见 `docs/architecture.md`。 |
 
-备用弹药（评委追问时）：回放 `scenario_stealth_privacy` 展示纯隐私侵犯链（异常 cron 拉起 `media-syncd` → 窃取 Chrome 凭证 → 访问 `/dev/video0` 摄像头）。
+补充场景：回放 `scenario_stealth_privacy` 可查看纯隐私侵犯链（异常 cron 拉起 `media-syncd` → 窃取 Chrome 凭证 → 访问 `/dev/video0` 摄像头）。
 
 ## 6. 测试与质量验收
 
@@ -115,10 +115,10 @@ cd frontend && npm run build
 
 ```text
 logsentinel/
-├── README.md                  # 本文档：一键启动 + 答辩演示脚本
+├── README.md                  # 本文档：一键启动 + 快速演示流程
 ├── idea.md / docs/            # 规格说明与架构、决策文档
 ├── datasets/                  # 确定性日志生成器、3 套场景包、Android 样例
-├── scripts/dev.sh|demo.sh     # 开发双端口 / 答辩单端口离线演示
+├── scripts/dev.sh|demo.sh     # 开发双端口 / 单端口离线运行
 ├── backend/
 │   ├── rules/*.yaml           # 13 条声明式检测规则
 │   ├── app/                   # api / engine / parsers / repositories / services
