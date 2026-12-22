@@ -14,17 +14,29 @@ LogSentinel 是一个可 **离线一键复现** 的日志安全与隐私分析�
 
 前端为深色 SOC 风格 5 页闭环：**态势总览大屏** `/` · **日志接入与剧本回放** `/ingest` · **安全与隐私事件中心** `/incidents` · **原始日志检索** `/logs` · **规则管理 Studio** `/rules`。
 
+
+
+深色模式：
+
+![01_态势总览.png](D:\Project_design\logsentinel\outputs\实机截图\01_态势总览.png)
+
+浅色模式：
+
+
+
+![12_浅色总览.png](D:\Project_design\logsentinel\outputs\实机截图\12_浅色总览.png)
+
 ## 2. 核心特性亮点
 
-| 亮点 | 说明 |
-| :--- | :--- |
-| **三源统一归一化 + auditd 多行聚合** | `auth.log` / `syslog` / `auditd` 经适配器模式解析为同一 `NormalizedEvent`；auditd 单次系统调用的多条同 `serial` 记录（`SYSCALL`+`CWD`+`PATH`+`PROCTITLE`）先聚合再提取，显著提升真实感与准确度。 |
-| **13 条声明式 YAML 规则** | 单条匹配（`single`）、滑动时间窗聚合（`threshold`/`sequence`）、跨日志攻击链关联（`correlation`）三类规则全部外置 YAML，服务启动幂等同步入库，支持前端在线启停与阈值微调且不惧重启。 |
-| **事件时间确定性 + 跨日志攻击链** | 所有窗口聚合与关联均基于日志事件自身时间戳而非墙钟时间——离线批量上传与 20 倍速实时回放产出完全一致的告警与 Kill Chain Incident（如 `SEC-001 爆破 → SEC-003 提权 → PRIV-001 窃取` 自动合并为一条 Critical 攻击链）。 |
-| **无重叠杀伤链主体-资源关系图谱** | `IncidentGraphService` 输出 ECharts Graph 可直接渲染的 `nodes/links/categories`（ip / user / process / file / device 五类节点、有向语义边），点击节点联动右侧原始日志证据高亮。 |
-| **OpenAI 兼容研判 + 离线模板无缝降级** | 可接 OpenAI / DeepSeek / Ollama；无 Key、断网、超时自动降级为同样四段结构（定性定级 / 链路复盘 / 影响评估 / 处置建议）的本地模板研判，界面以徽标明确标注来源，保障离线环境稳定可用。 |
-| **Markdown / HTML 双格式审计报告** | `GET /api/v1/reports/export?format=markdown|html` 一键导出自包含、可直接打印的完整安全与隐私审计报告，含综合安全评分与逐条告警证据。 |
-| **三套高仿真场景包 + 零误报基线** | 确定性生成器内置 `scenario_intrusion_privacy`、`scenario_stealth_privacy`、`scenario_normal_baseline`（正常运维 + 零散低频探测，断言 0 高危告警），并兼容导入真实 Ubuntu / CentOS 原生日志。 |
+| 亮点                          | 说明                                                                                                                                                  |
+|:--------------------------- |:--------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **三源统一归一化 + auditd 多行聚合**   | `auth.log` / `syslog` / `auditd` 经适配器模式解析为同一 `NormalizedEvent`；auditd 单次系统调用的多条同 `serial` 记录（`SYSCALL`+`CWD`+`PATH`+`PROCTITLE`）先聚合再提取，显著提升真实感与准确度。 |
+| **13 条声明式 YAML 规则**         | 单条匹配（`single`）、滑动时间窗聚合（`threshold`/`sequence`）、跨日志攻击链关联（`correlation`）三类规则全部外置 YAML，服务启动幂等同步入库，支持前端在线启停与阈值微调且不惧重启。                                  |
+| **事件时间确定性 + 跨日志攻击链**        | 所有窗口聚合与关联均基于日志事件自身时间戳而非墙钟时间——离线批量上传与 20 倍速实时回放产出完全一致的告警与 Kill Chain Incident（如 `SEC-001 爆破 → SEC-003 提权 → PRIV-001 窃取` 自动合并为一条 Critical 攻击链）。       |
+| **无重叠杀伤链主体-资源关系图谱**         | `IncidentGraphService` 输出 ECharts Graph 可直接渲染的 `nodes/links/categories`（ip / user / process / file / device 五类节点、有向语义边），点击节点联动右侧原始日志证据高亮。           |
+| **OpenAI 兼容研判 + 离线模板无缝降级**  | 可接 OpenAI / DeepSeek / Ollama；无 Key、断网、超时自动降级为同样四段结构（定性定级 / 链路复盘 / 影响评估 / 处置建议）的本地模板研判，界面以徽标明确标注来源，保障离线环境稳定可用。                                      |
+| **Markdown / HTML 双格式审计报告** | `GET /api/v1/reports/export?format=markdown                                                                                                         |
+| **三套高仿真场景包 + 零误报基线**        | 确定性生成器内置 `scenario_intrusion_privacy`、`scenario_stealth_privacy`、`scenario_normal_baseline`（正常运维 + 零散低频探测，断言 0 高危告警），并兼容导入真实 Ubuntu / CentOS 原生日志。  |
 
 ## 3. 快速启动
 
@@ -83,15 +95,15 @@ LOGSENTINEL_LLM_TIMEOUT=15
 
 ## 5. 快速演示流程
 
-| 时间点 | 操作 | 演示要点 |
-| :--- | :--- | :--- |
-| **0:00–0:20** | 终端执行 `./scripts/demo.sh`，打开 http://localhost:8000 | 零依赖离线一键启动：SQLite WAL、免 Docker、免数据库、单端口托管。 |
-| **0:20–0:50** | 「日志接入与回放」页选 `scenario_intrusion_privacy`，倍速 5x 一键回放 | 三源日志按事件时间实时注入，SSE 推送进度、告警与攻击链更新。 |
-| **0:50–1:20** | 切到「态势总览大屏」 | KPI 评分随回放跳动、安全/隐私双色趋势曲线、Top 攻击源 IP 与 Top 受访敏感资源、实时告警滚动流。 |
-| **1:20–2:00** | 「事件中心」点开唯一 Critical Incident | ① 跨三源攻击链时间线（爆破→提权→窃取）；② ECharts 主体-资源关系图谱，点击 `python3` 节点右侧同步高亮原始 auditd 证据行；③ 点「一键研判」展示离线模板四段结构化结论（徽标注明本地兜底）；④ 点「导出报告」下载 Markdown 与 HTML 双格式审计报告。 |
-| **2:00–2:20** | 回放 `scenario_normal_baseline` | 正常运维基线 + 零散低频探测触发 **0 条告警、0 条攻击链**，验证低误报控制能力。 |
-| **2:20–2:40** | 演示 Android logcat 一键推送 | 按「日志接入」页 curl 示例把 `datasets/android_sample/sample_logcat.log` POST 到 `/api/v1/ingest/push`，命中 `ANDR-001` 隐私告警——不改一行引擎代码即接入新平台，验证 OCP 扩展性。 |
-| **2:40–3:00** | 「规则管理 Studio」把 `SEC-001` 阈值 5→8 并即时保存 | 声明式 YAML 规则在线启停与调参即刻生效；更多分层与设计模式说明见 `docs/architecture.md`。 |
+| 时间点           | 操作                                                  | 演示要点                                                                                                                                               |
+|:------------- |:--------------------------------------------------- |:-------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **0:00–0:20** | 终端执行 `./scripts/demo.sh`，打开 http://localhost:8000   | 零依赖离线一键启动：SQLite WAL、免 Docker、免数据库、单端口托管。                                                                                                          |
+| **0:20–0:50** | 「日志接入与回放」页选 `scenario_intrusion_privacy`，倍速 5x 一键回放 | 三源日志按事件时间实时注入，SSE 推送进度、告警与攻击链更新。                                                                                                                   |
+| **0:50–1:20** | 切到「态势总览大屏」                                          | KPI 评分随回放跳动、安全/隐私双色趋势曲线、Top 攻击源 IP 与 Top 受访敏感资源、实时告警滚动流。                                                                                           |
+| **1:20–2:00** | 「事件中心」点开唯一 Critical Incident                        | ① 跨三源攻击链时间线（爆破→提权→窃取）；② ECharts 主体-资源关系图谱，点击 `python3` 节点右侧同步高亮原始 auditd 证据行；③ 点「一键研判」展示离线模板四段结构化结论（徽标注明本地兜底）；④ 点「导出报告」下载 Markdown 与 HTML 双格式审计报告。 |
+| **2:00–2:20** | 回放 `scenario_normal_baseline`                       | 正常运维基线 + 零散低频探测触发 **0 条告警、0 条攻击链**，验证低误报控制能力。                                                                                                      |
+| **2:20–2:40** | 演示 Android logcat 一键推送                              | 按「日志接入」页 curl 示例把 `datasets/android_sample/sample_logcat.log` POST 到 `/api/v1/ingest/push`，命中 `ANDR-001` 隐私告警——不改一行引擎代码即接入新平台，验证 OCP 扩展性。          |
+| **2:40–3:00** | 「规则管理 Studio」把 `SEC-001` 阈值 5→8 并即时保存               | 声明式 YAML 规则在线启停与调参即刻生效；更多分层与设计模式说明见 `docs/architecture.md`。                                                                                        |
 
 补充场景：回放 `scenario_stealth_privacy` 可查看纯隐私侵犯链（异常 cron 拉起 `media-syncd` → 窃取 Chrome 凭证 → 访问 `/dev/video0` 摄像头）。
 
@@ -113,12 +125,12 @@ cd frontend && npm run build
 
 ## 7. 文档索引
 
-| 文档 | 内容 |
-| :--- | :--- |
-| [idea.md](./idea.md) | 项目规格说明：定位、输入范围、能力清单、页面设计与交付红线 |
-| [docs/architecture.md](./docs/architecture.md) | 完整架构设计：分层图、领域模型、YAML 规则规范、数据库 E-R、API 契约、降级策略 |
-| [docs/decisions-logsentinel.md](./docs/decisions-logsentinel.md) | 需求访谈与关键技术决策记录 |
-| [docs/plan-phase1.md](./docs/plan-phase1.md) – [plan-phase4.md](./docs/plan-phase4.md) | 各阶段实施计划 |
+| 文档                                                                                     | 内容                                            |
+|:-------------------------------------------------------------------------------------- |:--------------------------------------------- |
+| [idea.md](./idea.md)                                                                   | 项目规格说明：定位、输入范围、能力清单、页面设计与交付红线                 |
+| [docs/architecture.md](./docs/architecture.md)                                         | 完整架构设计：分层图、领域模型、YAML 规则规范、数据库 E-R、API 契约、降级策略 |
+| [docs/decisions-logsentinel.md](./docs/decisions-logsentinel.md)                       | 需求访谈与关键技术决策记录                                 |
+| [docs/plan-phase1.md](./docs/plan-phase1.md) – [plan-phase4.md](./docs/plan-phase4.md) | 各阶段实施计划                                       |
 
 ## 8. 目录结构速览
 
