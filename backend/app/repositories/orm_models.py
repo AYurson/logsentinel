@@ -179,6 +179,37 @@ class IncidentORM(Base):
 
     batch: Mapped["IngestBatchORM"] = relationship(back_populates="incidents")
     alerts: Mapped[list["AlertORM"]] = relationship(back_populates="incident")
+    remediations: Mapped[list["IncidentRemediationORM"]] = relationship(
+        back_populates="incident", cascade="all, delete-orphan"
+    )
+
+
+class IncidentRemediationORM(Base):
+    """外部 Agent（如通过 MCP）提交的结构化修复建议。"""
+
+    __tablename__ = "incident_remediations"
+
+    remediation_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    incident_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("incidents.incident_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    source: Mapped[str] = mapped_column(String(32), default="mcp_agent", server_default="mcp_agent")
+    agent_name: Mapped[str] = mapped_column(
+        String(128), default="external-agent", server_default="external-agent"
+    )
+    priority: Mapped[str] = mapped_column(String(16), default="high", server_default="high")
+    summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    steps_json: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    verification_steps_json: Mapped[list[str]] = mapped_column(JSON, default=list)
+    proposed_status: Mapped[str | None] = mapped_column(String(32), default=None)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+    incident: Mapped["IncidentORM"] = relationship(back_populates="remediations")
 
 
 class AlertORM(Base):
@@ -247,6 +278,7 @@ __all__ = [
     "AlertORM",
     "BatchSourceFingerprintORM",
     "IncidentORM",
+    "IncidentRemediationORM",
     "IngestBatchORM",
     "NormalizedEventORM",
     "RuleORM",

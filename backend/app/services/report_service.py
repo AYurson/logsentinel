@@ -24,7 +24,14 @@ from app.domain.models import utcnow
 from app.repositories.alert_repo import AlertRepository
 from app.repositories.batch_repo import BatchRepository
 from app.repositories.incident_repo import IncidentRepository
-from app.repositories.orm_models import AlertORM, IncidentORM, IngestBatchORM, NormalizedEventORM
+from app.repositories.orm_models import (
+    AlertORM,
+    IncidentORM,
+    IncidentRemediationORM,
+    IngestBatchORM,
+    NormalizedEventORM,
+)
+from app.repositories.remediation_repo import RemediationRepository
 
 # backend/app/services/report_service.py -> backend/
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -77,6 +84,18 @@ _STAGE_LABELS: dict[str, str] = {
 _ANALYSIS_SOURCE_LABELS: dict[str, str] = {
     "openai_compatible": "AI 研判",
     "template_fallback": "离线模板研判",
+}
+_PRIORITY_LABELS: dict[str, str] = {
+    "immediate": "立即处理",
+    "high": "高优先",
+    "medium": "中优先",
+    "low": "低优先",
+}
+_PRIORITY_TAG_CLASS: dict[str, str] = {
+    "immediate": "critical",
+    "high": "high",
+    "medium": "medium",
+    "low": "low",
 }
 _PLATFORM_LABELS: dict[str, str] = {
     "linux": "Linux",
@@ -334,6 +353,7 @@ class ReportService:
         self._alert_repo = AlertRepository(session)
         self._incident_repo = IncidentRepository(session)
         self._batch_repo = BatchRepository(session)
+        self._remediation_repo = RemediationRepository(session)
 
     def export_report(
         self,
@@ -387,7 +407,15 @@ class ReportService:
             alerts = self._alert_repo.list_by_incident(incident.incident_id)
             incident_alert_rows.extend(alerts)
             evidence = self._collect_incident_evidence(alerts)
-            incident_contexts.append(self._incident_context(incident, alerts, evidence))
+            agent_remediations = self._remediation_repo.list_by_incident(incident.incident_id)
+            incident_contexts.append(
+                self._incident_context(
+                    incident,
+                    alerts,
+                    evidence,
+                    agent_remediations=agent_remediations,
+                )
+            )
 
         standalone_contexts: list[dict[str, Any]] = []
         standalone_rows: list[AlertORM] = []
@@ -489,6 +517,8 @@ class ReportService:
         incident: IncidentORM,
         alerts: Sequence[AlertORM],
         evidence: list[dict[str, Any]],
+        *,
+        agent_remediations: Sequence[IncidentRemediationORM] = (),
     ) -> dict[str, Any]:
         analysis_markdown = incident.analysis_markdown
         raw_stages = list(incident.stages_json or [])
@@ -528,6 +558,20 @@ class ReportService:
             "alerts": [cls._alert_context(alert) for alert in alerts],
             "evidence": evidence,
             "remediations": cls._collect_remediations(alerts),
+            "agent_remediations": [
+                {
+                    "remediation_id": row.remediation_id,
+                    "agent_name": row.agent_name or "external-agent",
+                    "priority": row.priority or "high",
+                    "priority_label": _PRIORITY_LABELS.get(row.priority or "high", row.priority),
+                    "priority_class": _PRIORITY_TAG_CLASS.get(row.priority or "high", "medium"),
+                    "summary": row.summary or "",
+                    "steps": list(row.steps_json or []),
+                    "verification_steps": [str(v) for v in (row.verification_steps_json or [])],
+                    "created_at": _iso(row.created_at),
+                }
+                for row in agent_remediations
+            ],
         }
 
     @staticmethod

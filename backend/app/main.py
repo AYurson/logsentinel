@@ -27,6 +27,8 @@ from app.api.health import router as health_router
 from app.api.incidents import router as incidents_router
 from app.api.ingest import router as ingest_router
 from app.api.logs import router as logs_router
+from app.api.mcp import admin_router as mcp_admin_router
+from app.api.mcp import transport_router as mcp_transport_router
 from app.api.replay import router as replay_router
 from app.api.reports import router as reports_router
 from app.api.rules import router as rules_router
@@ -97,6 +99,7 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["Mcp-Session-Id"],
     )
 
     application.include_router(health_router, prefix=API_PREFIX)
@@ -108,6 +111,8 @@ def create_app() -> FastAPI:
     application.include_router(rules_router, prefix=API_PREFIX)
     application.include_router(reports_router, prefix=API_PREFIX)
     application.include_router(stream_router, prefix=API_PREFIX)
+    application.include_router(mcp_admin_router, prefix=API_PREFIX)
+    application.include_router(mcp_transport_router)
 
     # 单端口演示模式：仅有构建产物时才挂载，避免遮蔽 API 路由并支持 React Router 刷新回退
     index_html = STATIC_DIR / "index.html"
@@ -118,8 +123,8 @@ def create_app() -> FastAPI:
 
         @application.get("/{full_path:path}", include_in_schema=False)
         def spa_fallback(full_path: str) -> FileResponse:
-            if full_path.startswith("api/"):
-                raise HTTPException(status_code=404, detail="API endpoint not found")
+            if full_path.startswith("api/") or full_path == "mcp" or full_path.startswith("mcp/"):
+                raise HTTPException(status_code=404, detail="Endpoint not found")
             candidate = (STATIC_DIR / full_path).resolve()
             if full_path and candidate.is_file() and STATIC_DIR.resolve() in candidate.parents:
                 return FileResponse(candidate)

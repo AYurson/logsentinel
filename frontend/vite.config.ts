@@ -23,6 +23,12 @@ export default defineConfig({
         timeout: 930_000,
         proxyTimeout: 930_000,
       },
+      '/mcp': {
+        target: API_TARGET,
+        changeOrigin: true,
+        timeout: 120_000,
+        proxyTimeout: 120_000,
+      },
     },
   },
   preview: {
@@ -34,6 +40,12 @@ export default defineConfig({
         changeOrigin: true,
         timeout: 930_000,
         proxyTimeout: 930_000,
+      },
+      '/mcp': {
+        target: API_TARGET,
+        changeOrigin: true,
+        timeout: 120_000,
+        proxyTimeout: 120_000,
       },
     },
   },

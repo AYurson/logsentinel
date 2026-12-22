@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     llm_timeout: int = 90
     llm_timeout_seconds: float | None = None
     """运行期覆盖的 LLM 超时（秒）；``None`` 表示沿用 ``llm_timeout``。"""
+    mcp_enabled: bool = True
+    mcp_auth_token: str = ""
 
     @property
     def effective_llm_timeout(self) -> float:

@@ -17,6 +17,9 @@ const IngestPage = lazy(() => import('./pages/IngestPage').then((m) => ({ defaul
 const ApiIngestPage = lazy(() =>
   import('./pages/ApiIngestPage').then((m) => ({ default: m.ApiIngestPage })),
 );
+const McpConnectPage = lazy(() =>
+  import('./pages/McpConnectPage').then((m) => ({ default: m.McpConnectPage })),
+);
 const BatchesPage = lazy(() =>
   import('./pages/BatchesPage').then((m) => ({ default: m.BatchesPage })),
 );
@@ -91,6 +94,7 @@ export default function App() {
                 <Route path="incidents" element={<IncidentsPage />} />
                 <Route path="ingest" element={<IngestPage />} />
                 <Route path="api-ingest" element={<ApiIngestPage />} />
+                <Route path="mcp-connect" element={<McpConnectPage />} />
                 <Route path="batches" element={<BatchesPage />} />
                 <Route path="logs" element={<LogsPage />} />
                 <Route path="rules" element={<RulesPage />} />

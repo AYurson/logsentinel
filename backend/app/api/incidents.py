@@ -24,8 +24,15 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.repositories.alert_repo import AlertRepository
 from app.repositories.incident_repo import IncidentRepository
-from app.repositories.orm_models import AlertORM, IncidentORM, NormalizedEventORM
+from app.repositories.orm_models import (
+    AlertORM,
+    IncidentORM,
+    IncidentRemediationORM,
+    NormalizedEventORM,
+)
+from app.repositories.remediation_repo import RemediationRepository
 from app.schemas.api import (
+    AgentRemediationSchema,
     AlertSchema,
     AttackChainStepSchema,
     EvidenceLineSchema,
@@ -35,6 +42,7 @@ from app.schemas.api import (
     IncidentSchema,
     IncidentStatusUpdate,
     PaginatedResponse,
+    RemediationStepSchema,
 )
 from app.services.analyst_service import AnalystService
 from app.services.graph_service import IncidentGraphService
@@ -87,8 +95,29 @@ def _alert_schema(alert: AlertORM) -> AlertSchema:
     )
 
 
+def _remediation_schema(row: IncidentRemediationORM) -> AgentRemediationSchema:
+    return AgentRemediationSchema(
+        remediation_id=row.remediation_id,
+        incident_id=row.incident_id,
+        source=row.source or "mcp_agent",
+        agent_name=row.agent_name or "external-agent",
+        priority=row.priority or "high",  # type: ignore[arg-type]
+        summary=row.summary or "",
+        steps=[
+            RemediationStepSchema.model_validate(step)
+            for step in (row.steps_json or [])
+        ],
+        verification_steps=[str(item) for item in (row.verification_steps_json or [])],
+        proposed_status=row.proposed_status,  # type: ignore[arg-type]
+        created_at=row.created_at,
+    )
+
+
 def _incident_schema(
-    incident: IncidentORM, alerts: Sequence[AlertORM]
+    incident: IncidentORM,
+    alerts: Sequence[AlertORM],
+    *,
+    remediation_count: int = 0,
 ) -> IncidentSchema:
     """ORM 攻击链 + 其告警 → 契约 Schema（``alert_count`` / ``rule_ids`` 现算）。"""
     return IncidentSchema(
@@ -102,6 +131,7 @@ def _incident_schema(
         stages=[str(stage) for stage in (incident.stages_json or [])],
         summary=incident.summary or "",
         alert_count=len(alerts),
+        remediation_count=remediation_count,
         rule_ids=sorted({alert.rule_id for alert in alerts if alert.rule_id}),
         analysis_source=incident.analysis_source,
         analysis_markdown=incident.analysis_markdown,
@@ -263,8 +293,15 @@ def list_incidents(
         limit=page_size,
         offset=(page - 1) * page_size,
     )
+    remediation_counts = RemediationRepository(session).count_by_incident_ids(
+        [incident.incident_id for incident in rows]
+    )
     items = [
-        _incident_schema(incident, alert_repo.list_by_incident(incident.incident_id))
+        _incident_schema(
+            incident,
+            alert_repo.list_by_incident(incident.incident_id),
+            remediation_count=remediation_counts.get(incident.incident_id, 0),
+        )
         for incident in rows
     ]
     return PaginatedResponse[IncidentSchema](
@@ -285,13 +322,15 @@ def get_incident_detail(
 
     alerts = _ordered_alerts(alert_repo.list_by_incident(incident_id))
     pairs = _evidence_pairs(alert_repo, alerts)
-    base = _incident_schema(incident, alerts)
+    remediations = RemediationRepository(session).list_by_incident(incident_id)
+    base = _incident_schema(incident, alerts, remediation_count=len(remediations))
 
     return IncidentDetailSchema(
         **base.model_dump(),
         alerts=[_alert_schema(alert) for alert in alerts],
         timeline=_timeline(alerts, pairs),
         evidence=_evidence_lines(pairs),
+        remediations=[_remediation_schema(row) for row in remediations],
     )
 
 
@@ -324,7 +363,10 @@ def update_incident_status(
     session.commit()
 
     alerts = AlertRepository(session).list_by_incident(incident_id)
-    return _incident_schema(incident, alerts)
+    remediation_count = RemediationRepository(session).count_by_incident_ids(
+        [incident_id]
+    ).get(incident_id, 0)
+    return _incident_schema(incident, alerts, remediation_count=remediation_count)
 
 
 @router.post("/incidents/{incident_id}/analyze", response_model=IncidentAnalysisSchema)

@@ -83,6 +83,31 @@
 {% endif %}
 
 {% endif %}
+{% if inc.agent_remediations and inc.agent_remediations | length > 0 %}
+#### 外部 Agent 修复方案
+
+{% for rem in inc.agent_remediations %}
+- **{{ rem.agent_name }}**（{{ rem.priority_label }} · {{ rem.created_at }}）：{{ rem.summary }}
+{% for step in rem.steps %}
+  {{ loop.index }}. **{{ step.title }}**{% if step.detail %}：{{ step.detail }}{% endif %}
+{% if step.command %}
+     ```sh
+     {{ step.command }}
+     ```
+{% endif %}
+{% if step.risk_note %}
+     风险提示：{{ step.risk_note }}
+{% endif %}
+{% endfor %}
+{% if rem.verification_steps %}
+  验证步骤：
+{% for v in rem.verification_steps %}
+  - {{ v }}
+{% endfor %}
+{% endif %}
+{% endfor %}
+
+{% endif %}
 {% endfor %}
 {% else %}
 当前范围内未关联出事件链。

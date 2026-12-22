@@ -28,6 +28,7 @@ dev = [
 
 [project.scripts]
 logsentinel = "app.main:run"
+logsentinel-mcp = "app.mcp.stdio:main"
 
 [tool.setuptools.packages.find]
 include = ["app*"]

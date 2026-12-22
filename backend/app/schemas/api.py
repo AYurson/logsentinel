@@ -59,6 +59,7 @@ ReplayStatus = Literal["running", "paused", "stopped", "completed", "failed"]
 ReportFormat = Literal["markdown", "html"]
 ParserStatus = Literal["ready", "contract_reserved"]
 LlmStatus = Literal["connected", "degraded", "unconfigured"]
+RemediationPriority = Literal["immediate", "high", "medium", "low"]
 
 
 # ---------------------------------------------------------------------------
@@ -232,6 +233,7 @@ class IncidentSchema(ApiModel):
     stages: list[AttackStage] = Field(default_factory=list)
     summary: str
     alert_count: int
+    remediation_count: int = 0
     rule_ids: list[str] = Field(default_factory=list)
     analysis_source: AnalysisSource | None = None
     analysis_markdown: str | None = None
@@ -265,10 +267,31 @@ class EvidenceLineSchema(ApiModel):
     highlights: list[str] = Field(default_factory=list)
 
 
+class RemediationStepSchema(ApiModel):
+    title: str
+    detail: str = ""
+    command: str | None = None
+    risk_note: str | None = None
+
+
+class AgentRemediationSchema(ApiModel):
+    remediation_id: str
+    incident_id: str
+    source: str
+    agent_name: str
+    priority: RemediationPriority
+    summary: str
+    steps: list[RemediationStepSchema] = Field(default_factory=list)
+    verification_steps: list[str] = Field(default_factory=list)
+    proposed_status: IncidentStatus | None = None
+    created_at: UtcIsoDateTime
+
+
 class IncidentDetailSchema(IncidentSchema):
     alerts: list[AlertSchema] = Field(default_factory=list)
     timeline: list[AttackChainStepSchema] = Field(default_factory=list)
     evidence: list[EvidenceLineSchema] = Field(default_factory=list)
+    remediations: list[AgentRemediationSchema] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -488,9 +511,77 @@ class LlmCapabilitySchema(ApiModel):
     base_url: str
 
 
+class McpCapabilitySchema(ApiModel):
+    enabled: bool
+    endpoint_path: str
+    auth_required: bool
+    tool_count: int
+
+
 class SystemCapabilitiesSchema(ApiModel):
     parsers: list[ParserCapabilitySchema] = Field(default_factory=list)
     llm: LlmCapabilitySchema
+    mcp: McpCapabilitySchema | None = None
+
+
+# ---------------------------------------------------------------------------
+# MCP 连接与配置（GET / PUT / POST /system/mcp-config）
+# ---------------------------------------------------------------------------
+
+
+class McpToolInfoSchema(ApiModel):
+    name: str
+    title: str
+    description: str
+    access: Literal["read", "write"]
+
+
+class McpResourceInfoSchema(ApiModel):
+    uri: str
+    name: str
+    description: str
+    mime_type: str
+
+
+class McpPromptInfoSchema(ApiModel):
+    name: str
+    description: str
+
+
+class McpConfigViewSchema(ApiModel):
+    enabled: bool
+    endpoint_path: str
+    protocol_version: str
+    has_auth_token: bool
+    auth_token_masked: str
+    source: Literal["runtime", "env", "default"]
+    stdio_command: str
+    tools: list[McpToolInfoSchema] = Field(default_factory=list)
+    resources: list[McpResourceInfoSchema] = Field(default_factory=list)
+    prompts: list[McpPromptInfoSchema] = Field(default_factory=list)
+
+
+class McpConfigUpdateRequest(ApiModel):
+    enabled: bool | None = None
+    auth_token: str | None = None
+    clear_auth_token: bool = False
+
+
+class McpTokenRotateResponse(ApiModel):
+    auth_token: str
+    config: McpConfigViewSchema
+
+
+class McpConfigTestResultSchema(ApiModel):
+    ok: bool
+    latency_ms: int
+    protocol_version: str
+    server_name: str
+    server_version: str
+    tool_count: int
+    resource_count: int
+    prompt_count: int
+    message: str
 
 
 # ---------------------------------------------------------------------------

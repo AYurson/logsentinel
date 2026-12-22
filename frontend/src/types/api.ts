@@ -239,6 +239,7 @@ export interface Incident {
   stages: AttackStage[];
   summary: string;
   alert_count: number;
+  remediation_count?: number;
   rule_ids: string[];
   analysis_source: AnalysisSource | null;
   analysis_markdown: string | null;
@@ -275,12 +276,35 @@ export interface EvidenceLine {
   highlights: string[];
 }
 
+export type RemediationPriority = 'immediate' | 'high' | 'medium' | 'low';
+
+export interface RemediationStep {
+  title: string;
+  detail: string;
+  command: string | null;
+  risk_note: string | null;
+}
+
+export interface AgentRemediation {
+  remediation_id: string;
+  incident_id: string;
+  source: string;
+  agent_name: string;
+  priority: RemediationPriority;
+  summary: string;
+  steps: RemediationStep[];
+  verification_steps: string[];
+  proposed_status: IncidentStatus | null;
+  created_at: string;
+}
+
 /** `GET /api/v1/incidents/{incident_id}` 响应 */
 export interface IncidentDetail extends Incident {
   alerts: Alert[];
   /** 按时间升序排列的跨日志攻击链 */
   timeline: AttackChainStep[];
   evidence: EvidenceLine[];
+  remediations?: AgentRemediation[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -653,10 +677,73 @@ export interface LlmConfigTestResult {
   message: string;
 }
 
+export interface McpCapability {
+  enabled: boolean;
+  endpoint_path: string;
+  auth_required: boolean;
+  tool_count: number;
+}
+
+export interface McpToolInfo {
+  name: string;
+  title: string;
+  description: string;
+  access: 'read' | 'write';
+}
+
+export interface McpResourceInfo {
+  uri: string;
+  name: string;
+  description: string;
+  mime_type: string;
+}
+
+export interface McpPromptInfo {
+  name: string;
+  description: string;
+}
+
+export interface McpConfigView {
+  enabled: boolean;
+  endpoint_path: string;
+  protocol_version: string;
+  has_auth_token: boolean;
+  auth_token_masked: string;
+  source: 'runtime' | 'env' | 'default';
+  stdio_command: string;
+  tools: McpToolInfo[];
+  resources: McpResourceInfo[];
+  prompts: McpPromptInfo[];
+}
+
+export interface McpConfigUpdatePayload {
+  enabled?: boolean;
+  auth_token?: string | null;
+  clear_auth_token?: boolean;
+}
+
+export interface McpTokenRotateResult {
+  auth_token: string;
+  config: McpConfigView;
+}
+
+export interface McpConfigTestResult {
+  ok: boolean;
+  latency_ms: number;
+  protocol_version: string;
+  server_name: string;
+  server_version: string;
+  tool_count: number;
+  resource_count: number;
+  prompt_count: number;
+  message: string;
+}
+
 /** `GET /api/v1/system/capabilities` 响应 */
 export interface SystemCapabilities {
   parsers: ParserCapability[];
   llm: LlmCapability;
+  mcp?: McpCapability;
 }
 
 /** `GET /api/v1/health` 响应 */

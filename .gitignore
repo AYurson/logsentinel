@@ -27,3 +27,7 @@ backend/static/
 .rivet/
 *.log
 !datasets/**/*.log
+
+# Local Design References
+docs/glass.md
+docs/light.md

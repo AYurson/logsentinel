@@ -72,6 +72,15 @@ LOGSENTINEL_LLM_TIMEOUT=15
 - 凭据只在本机读取，`GET /api/v1/system/capabilities` 仅暴露脱敏的连接状态与模型名，**绝不回传 API Key**。
 - **不配置任何 LLM 参数也能完整运行全流程。**
 
+## 4.1 MCP 连接（供外部 Agent 读取审计与提交修复方案）
+
+平台内置零额外依赖的 **Model Context Protocol (MCP)** 服务，支持两种接入方式（可在前端 **`MCP 连接`** `/mcp-connect` 页面启停、生成可选 Bearer 令牌、测试握手并复制客户端配置）：
+
+- **Streamable HTTP**：`http://127.0.0.1:8000/mcp`（单端口与开发代理均已挂载，支持可选 `Authorization: Bearer <token>`）。
+- **Stdio**：`logsentinel-mcp` 或 `backend/.venv/bin/python -m app.mcp.stdio`（共享同一 SQLite WAL 数据库）。
+
+常用工具：`get_audit_overview`、`list_batches`、`list_incidents`、`get_incident_audit`、`get_audit_report`、`search_logs`、`trigger_incident_analysis`、`submit_remediation_plan`、`update_incident_status`。外部 Agent 通过 `submit_remediation_plan` 回写的修复建议会持久化到事件详情及导出的 Markdown / HTML 审计报告中。
+
 ## 5. 快速演示流程
 
 | 时间点 | 操作 | 演示要点 |

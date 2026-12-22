@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.sse import SSEEventBus, event_bus
+from app.mcp.server import MCP_TOOLS
 from app.parsers.registry import create_default_registry
 from app.schemas.api import (
     LlmCapabilitySchema,
@@ -30,6 +31,7 @@ from app.schemas.api import (
     LlmConfigTestResultSchema,
     LlmConfigUpdateRequest,
     LlmConfigViewSchema,
+    McpCapabilitySchema,
     ParserCapabilitySchema,
     SystemCapabilitiesSchema,
 )
@@ -39,6 +41,7 @@ from app.services.llm_config_service import (
     save_llm_config,
     test_llm_connection,
 )
+from app.services.mcp_config_service import MCP_ENDPOINT_PATH, get_effective_mcp_settings
 
 router = APIRouter(tags=["stream"])
 
@@ -106,7 +109,14 @@ def system_capabilities(session: Session = Depends(get_db)) -> SystemCapabilitie
         model=settings.llm_model,
         base_url=settings.llm_base_url,
     )
-    return SystemCapabilitiesSchema(parsers=parsers, llm=llm)
+    mcp_settings = get_effective_mcp_settings(session)
+    mcp = McpCapabilitySchema(
+        enabled=mcp_settings.enabled,
+        endpoint_path=MCP_ENDPOINT_PATH,
+        auth_required=bool(mcp_settings.auth_token),
+        tool_count=len(MCP_TOOLS),
+    )
+    return SystemCapabilitiesSchema(parsers=parsers, llm=llm, mcp=mcp)
 
 
 @router.get("/system/llm-config", response_model=LlmConfigViewSchema)

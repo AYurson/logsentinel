@@ -32,6 +32,10 @@ import type {
   LlmConfigView,
   LogPage,
   LogQuery,
+  McpConfigTestResult,
+  McpConfigUpdatePayload,
+  McpConfigView,
+  McpTokenRotateResult,
   Platform,
   ReplayCompleted,
   ReplayProgress,
@@ -415,6 +419,22 @@ export function getReportExportUrl(query: ReportExportQuery): string {
     batch_id: query.batch_id,
     incident_id: query.incident_id,
   })}`;
+}
+
+export function getMcpConfig(signal?: AbortSignal): Promise<McpConfigView> {
+  return request<McpConfigView>('/system/mcp-config', { signal });
+}
+
+export function updateMcpConfig(payload: McpConfigUpdatePayload): Promise<McpConfigView> {
+  return request<McpConfigView>('/system/mcp-config', { method: 'PUT', json: payload });
+}
+
+export function rotateMcpToken(): Promise<McpTokenRotateResult> {
+  return request<McpTokenRotateResult>('/system/mcp-config/rotate-token', { method: 'POST' });
+}
+
+export function testMcpConnection(): Promise<McpConfigTestResult> {
+  return request<McpConfigTestResult>('/system/mcp-config/test', { method: 'POST' });
 }
 
 /* ------------------------------------------------------------------ */

@@ -33,6 +33,7 @@ import type {
   RiskDomain,
   Severity,
 } from '../types/api';
+import { AgentRemediationPanel } from './incidents/AgentRemediationPanel';
 import { AnalysisPanel } from './incidents/AnalysisPanel';
 import { ChainGraphSection } from './incidents/ChainGraphSection';
 import { EvidencePanel, type ActiveFocus } from './incidents/EvidencePanel';
@@ -522,14 +523,23 @@ export function IncidentsPage() {
                     <span className="mono text-[11px] text-ink-faint">{count}</span>
                   ) : null}
                   {tab.value === 'analysis' ? (
-                    <span
-                      className={cx(
-                        'h-1.5 w-1.5 rounded-full',
-                        analysisMarkdown ? 'bg-info' : 'bg-line-strong',
-                      )}
-                      title={analysisMarkdown ? '已生成研判报告' : '尚未研判'}
-                      aria-hidden="true"
-                    />
+                    <>
+                      {(activeDetail.remediations?.length ?? 0) > 0 ? (
+                        <span className="mono text-[11px] text-ink-faint">
+                          {activeDetail.remediations!.length}
+                        </span>
+                      ) : null}
+                      <span
+                        className={cx(
+                          'h-1.5 w-1.5 rounded-full',
+                          analysisMarkdown || (activeDetail.remediations?.length ?? 0) > 0
+                            ? 'bg-info'
+                            : 'bg-line-strong',
+                        )}
+                        title={analysisMarkdown ? '已生成研判报告' : '尚未研判'}
+                        aria-hidden="true"
+                      />
+                    </>
                   ) : null}
                   {active ? (
                     <span
@@ -575,17 +585,20 @@ export function IncidentsPage() {
             ) : null}
 
             {showAnalysis ? (
-              <AnalysisPanel
-                markdown={analysisMarkdown}
-                source={analysisSource}
-                model={activeAnalysis?.model ?? null}
-                degradedReason={activeAnalysis?.degraded_reason ?? null}
-                generatedAt={activeAnalysis?.generated_at ?? null}
-                analyzing={analyzing}
-                error={analysisError}
-                onAnalyze={handleAnalyze}
-                onOpenLlmConfig={openLlmConfigModal}
-              />
+              <>
+                <AnalysisPanel
+                  markdown={analysisMarkdown}
+                  source={analysisSource}
+                  model={activeAnalysis?.model ?? null}
+                  degradedReason={activeAnalysis?.degraded_reason ?? null}
+                  generatedAt={activeAnalysis?.generated_at ?? null}
+                  analyzing={analyzing}
+                  error={analysisError}
+                  onAnalyze={handleAnalyze}
+                  onOpenLlmConfig={openLlmConfigModal}
+                />
+                <AgentRemediationPanel remediations={activeDetail.remediations ?? []} />
+              </>
             ) : null}
           </div>
         </>

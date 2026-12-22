@@ -213,6 +213,11 @@
 
   ol.remed { padding-left: 20px; font-size: 14px; }
   ol.remed li { margin: 4px 0; }
+  .agent-rem { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 14px; }
+  .agent-rem-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; color: var(--muted); }
+  .agent-rem-cmd { font-family: var(--mono); font-size: 12px; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 4px; padding: 6px 10px; margin: 6px 0; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .agent-rem-risk { font-size: 12px; color: var(--caution-fg); margin: 4px 0; }
+  ul.verify-list { padding-left: 20px; margin: 6px 0 0; font-size: 12px; color: var(--muted); }
 
   /* ---------- 原始日志证据 ---------- */
   pre.evidence {
@@ -462,6 +467,34 @@
     {% else %}
     <p class="muted">暂无内置建议，请结合事件详情人工处置。</p>
     {% endif %}
+    {% endif %}
+
+    {% if inc.agent_remediations and inc.agent_remediations | length > 0 %}
+    <h4 class="sub">外部 Agent 修复方案</h4>
+    {% for rem in inc.agent_remediations %}
+    <div class="agent-rem">
+      <div class="agent-rem-head">
+        <span class="tag {{ rem.priority_class }}">{{ rem.priority_label }}</span>
+        <span>{{ rem.agent_name }}</span>
+        <time class="mono">{{ rem.created_at }}</time>
+      </div>
+      <p class="summary-text">{{ rem.summary }}</p>
+      <ol class="remed">
+        {% for step in rem.steps %}
+        <li>
+          <strong>{{ step.title }}</strong>{% if step.detail %}：{{ step.detail }}{% endif %}
+          {% if step.command %}<pre class="agent-rem-cmd">{{ step.command }}</pre>{% endif %}
+          {% if step.risk_note %}<div class="agent-rem-risk">风险提示：{{ step.risk_note }}</div>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% if rem.verification_steps %}
+      <ul class="verify-list">
+        {% for v in rem.verification_steps %}<li>验证：{{ v }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+    {% endfor %}
     {% endif %}
   </article>
   {% endfor %}

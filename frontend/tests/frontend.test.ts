@@ -4,8 +4,10 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { checkPushDuplicate, checkUploadDuplicate, clearAllBatches, pushLogs, uploadLogs } from '../src/api/client';
+import { checkPushDuplicate, checkUploadDuplicate, clearAllBatches, getMcpConfig, pushLogs, rotateMcpToken, testMcpConnection, updateMcpConfig, uploadLogs } from '../src/api/client';
 import { DuplicateLogModal } from '../src/components/ui/DuplicateLogModal';
+import { AgentRemediationPanel } from '../src/pages/incidents/AgentRemediationPanel';
+import { buildClaudeCodeCommand, buildCodexConfigToml, buildStdioJson, buildStreamableHttpJson } from '../src/lib/mcpSnippets';
 import { RouteErrorBoundary } from '../src/App';
 import { RiskDomainBadge, SeverityBadge } from '../src/components/soc/Badges';
 import { computeLayeredPositions } from '../src/components/soc/graphLayout';
@@ -631,4 +633,70 @@ test('上传与推送预检、追加、新建和清空使用约定的接口与�
   assert.deepEqual(JSON.parse(String(calls[4].body)), {
     ...sample, duplicate_action: 'append', target_batch_id: 'bat_old',
   });
+});
+
+test('MCP 连接配置片段、客户端 API 与外部 Agent 修复建议面板渲染正确', async (t) => {
+  const endpoint = 'http://127.0.0.1:8000/mcp';
+  const jsonNoAuth = JSON.parse(buildStreamableHttpJson(endpoint, false));
+  assert.equal(jsonNoAuth.mcpServers.logsentinel.url, endpoint);
+  assert.equal(jsonNoAuth.mcpServers.logsentinel.headers, undefined);
+
+  const jsonAuth = JSON.parse(buildStreamableHttpJson(endpoint, true, 'ls_mcp_demo'));
+  assert.equal(jsonAuth.mcpServers.logsentinel.headers.Authorization, 'Bearer ls_mcp_demo');
+
+  assert.match(buildClaudeCodeCommand(endpoint, false), /claude mcp add --transport http logsentinel/);
+  assert.match(buildClaudeCodeCommand(endpoint, true), /<YOUR_MCP_TOKEN>/);
+  assert.match(buildCodexConfigToml(endpoint, true, 'ls_tok'), /http_headers = \{ Authorization = "Bearer ls_tok" \}/);
+  assert.equal(JSON.parse(buildStdioJson('logsentinel-mcp')).mcpServers.logsentinel.command, 'logsentinel-mcp');
+
+  const panelHtml = renderToStaticMarkup(
+    createElement(AgentRemediationPanel, {
+      remediations: [
+        {
+          remediation_id: 'rem_001',
+          incident_id: 'inc_001',
+          source: 'mcp_agent',
+          agent_name: 'claude-sec',
+          priority: 'immediate',
+          summary: '立即阻断攻击源并轮换密钥',
+          steps: [
+            {
+              title: '封禁来源 IP',
+              detail: '添加 iptables 丢弃规则',
+              command: 'sudo iptables -A INPUT -s 185.220.101.45 -j DROP',
+              risk_note: '避免误封运维出口',
+            },
+          ],
+          verification_steps: ['复核 auth.log 无新增登录成功记录'],
+          proposed_status: 'investigating',
+          created_at: '2026-12-22T06:00:00Z',
+        },
+      ],
+    }),
+  );
+  for (const text of [
+    '外部 Agent 修复建议', '立即处理', 'MCP · claude-sec',
+    '立即阻断攻击源并轮换密钥', '封禁来源 IP',
+    'sudo iptables -A INPUT -s 185.220.101.45 -j DROP',
+    '避免误封运维出口', '复核 auth.log 无新增登录成功记录',
+  ]) {
+    assert.ok(panelHtml.includes(text), text);
+  }
+  assert.equal(renderToStaticMarkup(createElement(AgentRemediationPanel, { remediations: [] })), '');
+
+  const routes: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    routes.push(`${init.method} ${url}`);
+    return Response.json({});
+  });
+  await getMcpConfig();
+  await updateMcpConfig({ enabled: false });
+  await rotateMcpToken();
+  await testMcpConnection();
+  assert.deepEqual(routes, [
+    'GET /api/v1/system/mcp-config',
+    'PUT /api/v1/system/mcp-config',
+    'POST /api/v1/system/mcp-config/rotate-token',
+    'POST /api/v1/system/mcp-config/test',
+  ]);
 });
