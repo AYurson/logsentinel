@@ -14,18 +14,13 @@ LogSentinel 是一个可 **离线一键复现** 的日志安全与隐私分析�
 
 前端为深色 SOC 风格 5 页闭环：**态势总览大屏** `/` · **日志接入与剧本回放** `/ingest` · **安全与隐私事件中心** `/incidents` · **原始日志检索** `/logs` · **规则管理 Studio** `/rules`。
 
-
-
 深色模式：
 
-![01_态势总览.png](D:\Project_design\logsentinel\outputs\实机截图\01_态势总览.png)
+![深色模式](./screenshot/深色.png)
 
 浅色模式：
 
-
-
-![12_浅色总览.png](D:\Project_design\logsentinel\outputs\实机截图\12_浅色总览.png)
-
+![浅色模式](./screenshot/浅色.png)
 ## 2. 核心特性亮点
 
 | 亮点                          | 说明                                                                                                                                                  |
